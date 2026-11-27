@@ -1,0 +1,53 @@
+package app.cityweather
+
+class City(val name: String, val lat: Double, val lon: Double)
+
+object Cities {
+    val ALL: List<City> = listOf(
+        City("Dubai", 25.2048, 55.2708),
+        City("Roma", 41.9028, 12.4964),
+        City("Milano", 45.4642, 9.19),
+        City("Napoli", 40.8518, 14.2681),
+        City("Torino", 45.0703, 7.6869),
+        City("Bologna", 44.4949, 11.3426),
+        City("Firenze", 43.7696, 11.2558),
+        City("Palermo", 38.1157, 13.3615),
+        City("Genova", 44.4056, 8.9463),
+        City("Venezia", 45.4408, 12.3155),
+        City("Bari", 41.1171, 16.8719),
+        City("Catania", 37.5079, 15.083),
+        City("Cagliari", 39.2238, 9.1217),
+        City("Verona", 45.4384, 10.9916),
+        City("Trieste", 45.6495, 13.7768),
+        City("Londra", 51.5074, -0.1278),
+        City("Parigi", 48.8566, 2.3522),
+        City("Berlino", 52.52, 13.405),
+        City("Madrid", 40.4168, -3.7038),
+        City("Barcellona", 41.3874, 2.1686),
+        City("Amsterdam", 52.3676, 4.9041),
+        City("Vienna", 48.2082, 16.3738),
+        City("Zurigo", 47.3769, 8.5417),
+        City("Atene", 37.9838, 23.7275),
+        City("Istanbul", 41.0082, 28.9784),
+        City("Mosca", 55.7558, 37.6173),
+        City("Il Cairo", 30.0444, 31.2357),
+        City("Johannesburg", -26.2041, 28.0473),
+        City("Mumbai", 19.076, 72.8777),
+        City("Singapore", 1.3521, 103.8198),
+        City("Bangkok", 13.7563, 100.5018),
+        City("Hong Kong", 22.3193, 114.1694),
+        City("Shanghai", 31.2304, 121.4737),
+        City("Tokyo", 35.6762, 139.6503),
+        City("Seul", 37.5665, 126.978),
+        City("Sydney", -33.8688, 151.2093),
+        City("Auckland", -36.8485, 174.7633),
+        City("New York", 40.7128, -74.006),
+        City("Los Angeles", 34.0522, -118.2437),
+        City("Chicago", 41.8781, -87.6298),
+        City("Miami", 25.7617, -80.1918),
+        City("Toronto", 43.6532, -79.3832),
+        City("Città del Messico", 19.4326, -99.1332),
+        City("San Paolo", -23.5505, -46.6333),
+        City("Buenos Aires", -34.6037, -58.3816)
+    )
+}
