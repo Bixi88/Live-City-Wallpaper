@@ -127,7 +127,7 @@ class MainActivity : Activity() {
         Scenes.apply(this, r.nextInt(Scenes.NAMES.size))
         put {
             putInt("car", r.nextInt(Cars.NAMES.size))
-            putInt("carColor", r.nextInt(10))
+            putInt("carColor", r.nextInt(Cars.COLORS.size + 1))
         }
         render()
     }
@@ -291,7 +291,6 @@ class MainActivity : Activity() {
         val c = cfg
         val live = c.live
 
-        // Meteo live
         val a = card("Meteo live")
         toggle(a, "Segui giorno, notte e meteo reali", live) { v ->
             put { putBoolean("live", v) }
@@ -318,7 +317,6 @@ class MainActivity : Activity() {
         clp.topMargin = dp(10)
         a.addView(cityBtn, clp)
 
-        // Cielo
         val s = card("Cielo")
         if (live) label(s, "Disattiva il meteo live per regolare ora e meteo a mano.")
         val timeLbl = label(s, "Ora del giorno: ${fmtHour(c.hour)}")
@@ -338,7 +336,6 @@ class MainActivity : Activity() {
             put { putFloat("intensity", v / 100f); putInt("scene", -1) }
         }
 
-        // Scena
         val sc = card("Scena")
         chips(sc, listOf("Personalizzata") + Scenes.NAMES.toList(), c.scene + 1) { i ->
             if (i == 0) put { putInt("scene", -1) } else Scenes.apply(this, i - 1)
@@ -350,7 +347,6 @@ class MainActivity : Activity() {
             render()
         }
 
-        // Auto
         val car = card("Auto")
         chips(car, Cars.NAMES.toList(), c.car) { i ->
             put { putInt("car", i) }
@@ -372,7 +368,6 @@ class MainActivity : Activity() {
             put { putFloat("position", v / 100f) }
         }
 
-        // Esperienza
         val ex = card("Esperienza")
         label(ex, "Frame rate")
         chips(ex, listOf("30 fps", "60 fps"), if (c.fps == 60) 1 else 0) { i ->
