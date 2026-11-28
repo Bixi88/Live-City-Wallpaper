@@ -235,7 +235,7 @@ object Cars {
         fx: Float, fy: Float, rx: Float, ry: Float, dist: Float, nose: Float = 0.50f
     ) {
         if (lt <= 0.02f) return
-        val cream = 0xFFEDB8
+        val cream = 0xFFE9A8
         val red = 0xFF3A55
         val pl = nose + 0.03f      // inizio del trapezio a terra
         val rr = pl + 1.50f        // fine (fuori schermo)
@@ -248,7 +248,7 @@ object Cars {
         p.color = OPAQUE
 
         // cono leggero in aria: dal faro verso l'alto a destra, fino al bordo lontano del trapezio
-        p.shader = LinearGradient(fx * u, 0f, rr * u, 0f, withA(cream, 0.10f * lt), withA(cream, 0f), Shader.TileMode.CLAMP)
+        p.shader = LinearGradient(fx * u, 0f, rr * u, 0f, withA(cream, 0.07f * lt), withA(cream, 0f), Shader.TileMode.CLAMP)
         path.reset()
         path.moveTo(fx * u, fy * u)
         path.lineTo(rr * u, -0.31f * u)
@@ -258,7 +258,7 @@ object Cars {
         cv.drawPath(path, p)
 
         // trapezio di luce sull'asfalto
-        p.shader = LinearGradient(pl * u, 0f, rr * u, 0f, withA(cream, 0.26f * lt), withA(cream, 0.07f * lt), Shader.TileMode.CLAMP)
+        p.shader = LinearGradient(pl * u, yBL * u, rr * u, yTR * u, withA(cream, 0.34f * lt), withA(cream, 0.04f * lt), Shader.TileMode.CLAMP)
         path.reset()
         path.moveTo(pl * u, yTL * u)
         path.lineTo(rr * u, yTR * u)
@@ -268,7 +268,7 @@ object Cars {
         cv.drawPath(path, p)
 
         // due fasci che si incrociano dentro il trapezio
-        p.shader = LinearGradient(pl * u, 0f, rr * u, 0f, withA(cream, 0.20f * lt), withA(cream, 0.05f * lt), Shader.TileMode.CLAMP)
+        p.shader = LinearGradient(pl * u, yBL * u, rr * u, yTR * u, withA(cream, 0.12f * lt), withA(cream, 0.02f * lt), Shader.TileMode.CLAMP)
         path.reset()
         path.moveTo(pl * u, yBL * u)
         path.lineTo(rr * u, yTR * u)
@@ -276,6 +276,7 @@ object Cars {
         path.lineTo(pl * u, 0.030f * u)
         path.close()
         cv.drawPath(path, p)
+        p.shader = LinearGradient(pl * u, yTL * u, rr * u, yBR * u, withA(cream, 0.12f * lt), withA(cream, 0.02f * lt), Shader.TileMode.CLAMP)
         path.reset()
         path.moveTo(pl * u, yTL * u)
         path.lineTo(rr * u, 0.000f * u)
@@ -286,7 +287,7 @@ object Cars {
 
         // trattini di luce che scorrono nel fascio
         p.shader = null
-        p.color = withA(cream, 0.12f * lt)
+        p.color = withA(cream, 0.07f * lt)
         for (i in 0 until 6) {
             val ph = fmod(i * 0.173f - dist / u * 1.4f, 1f)
             val bx = pl + 0.08f + ph * 0.90f
@@ -326,15 +327,51 @@ object Cars {
     /** Piccolo bagliore sulle lampade: da disegnare DOPO la carrozzeria. */
     private fun bloom(cv: Canvas, p: Paint, u: Float, lt: Float, fx: Float, fy: Float, rx: Float, ry: Float) {
         if (lt <= 0.02f) return
-        val cream = 0xFFF1C0
+        val cream = 0xFFEBB8
         val red = 0xFF4A70
         p.style = Paint.Style.FILL
         p.xfermode = Gfx.ADD
         p.color = OPAQUE
-        p.shader = RadialGradient(fx * u, fy * u, 0.075f * u, withA(0xFFFFFF, 0.55f * lt), withA(cream, 0f), Shader.TileMode.CLAMP)
-        cv.drawCircle(fx * u, fy * u, 0.075f * u, p)
-        p.shader = RadialGradient(rx * u, ry * u, 0.07f * u, withA(red, 0.60f * lt), withA(red, 0f), Shader.TileMode.CLAMP)
-        cv.drawCircle(rx * u, ry * u, 0.07f * u, p)
+        // alone ampio e morbido + nucleo piccolo sul faro
+        p.shader = RadialGradient(fx * u, fy * u, 0.12f * u, withA(cream, 0.22f * lt), withA(cream, 0f), Shader.TileMode.CLAMP)
+        cv.drawCircle(fx * u, fy * u, 0.12f * u, p)
+        p.shader = RadialGradient(fx * u, fy * u, 0.04f * u, withA(0xFFFFFF, 0.45f * lt), withA(0xFFFFFF, 0f), Shader.TileMode.CLAMP)
+        cv.drawCircle(fx * u, fy * u, 0.04f * u, p)
+        p.shader = RadialGradient(rx * u, ry * u, 0.10f * u, withA(red, 0.38f * lt), withA(red, 0f), Shader.TileMode.CLAMP)
+        cv.drawCircle(rx * u, ry * u, 0.10f * u, p)
+        p.shader = null
+        p.xfermode = null
+    }
+
+    /** Ombra a terra morbida (sfuma verso i bordi invece del contorno netto). */
+    private fun groundShadow(cv: Canvas, p: Paint, u: Float, w: Float) {
+        cv.save()
+        cv.translate(0f, 0.004f * u)
+        cv.scale(1f, 0.10f)
+        p.style = Paint.Style.FILL
+        p.color = OPAQUE
+        p.shader = RadialGradient(0f, 0f, w * u, withA(0x000000, 0.65f), withA(0x000000, 0f), Shader.TileMode.CLAMP)
+        cv.drawCircle(0f, 0f, w * u, p)
+        cv.restore()
+        p.shader = null
+    }
+
+    /**
+     * Luce colorata sulla carrozzeria come nella reference: bagliore caldo del faro sul muso
+     * e magenta del fanale sulla coda. `shape` = sagoma in unità u.
+     */
+    private fun bodyLight(cv: Canvas, p: Paint, u: Float, lt: Float, shape: Path, fx: Float, fy: Float, rx: Float, ry: Float) {
+        if (lt <= 0.02f) return
+        p.style = Paint.Style.FILL
+        p.xfermode = Gfx.ADD
+        cv.save()
+        cv.scale(u, u)
+        p.color = OPAQUE
+        p.shader = RadialGradient(fx, fy, 0.26f, withA(0xFFE2B0, 0.30f * lt), withA(0xFFE2B0, 0f), Shader.TileMode.CLAMP)
+        cv.drawPath(shape, p)
+        p.shader = RadialGradient(rx, ry, 0.36f, withA(0xFF3C8C, 0.36f * lt), withA(0xFF3C8C, 0f), Shader.TileMode.CLAMP)
+        cv.drawPath(shape, p)
+        cv.restore()
         p.shader = null
         p.xfermode = null
     }
@@ -346,9 +383,7 @@ object Cars {
         val rwx = -0.31f
         val fwx = 0.304f
         val dark = 0xFF15151B.toInt()
-        fill(p, withA(0x000000, 0.45f))
-        rf.set(-0.52f * u, -0.02f * u, 0.52f * u, 0.03f * u)
-        cv.drawOval(rf, p)
+        groundShadow(cv, p, u, 0.56f)
         fill(p, 0xFF0B0B10.toInt())
         rf.set(-0.44f * u, -0.12f * u, 0.44f * u, -0.03f * u)
         cv.drawRect(rf, p)
@@ -371,6 +406,7 @@ object Cars {
         polyArr(cv, p, path, u, SUV_GLASS)
         p.shader = null
         lampLight(cv, p, u, SUV_PATH)
+        bodyLight(cv, p, u, lt, SUV_PATH, 0.474f, -0.19f, -0.478f, -0.195f)
         fill(p, 0xFF0F0D16.toInt())
         rf.set(-0.236f * u, -0.358f * u, -0.202f * u, -0.272f * u)
         cv.drawRect(rf, p)
@@ -483,9 +519,7 @@ object Cars {
         // luce fari e fanali (sotto la carrozzeria)
         glow(cv, p, path, u, lt, 0.436f, -0.084f, -0.440f, -0.152f, dist, 0.50f)
         // ombra a terra
-        fill(p, withA(0x000000, 0.45f))
-        rf.set(-0.54f * u, -0.014f * u, 0.54f * u, 0.026f * u)
-        cv.drawOval(rf, p)
+        groundShadow(cv, p, u, 0.58f)
         // carrozzeria: sagoma + zone di tono tracciate dalla reference in alta definizione (si ricolorano con `body`)
         cv.save()
         cv.scale(u, u)
@@ -499,6 +533,7 @@ object Cars {
         p.style = Paint.Style.FILL
         p.shader = null
         lampLight(cv, p, u, HyperArt.SIL)
+        bodyLight(cv, p, u, lt, HyperArt.SIL, 0.436f, -0.084f, -0.440f, -0.152f)
         // ruote
         wheel4(cv, p, rwx * u, wy * u, wr * u, dist / (wr * u), -28f)
         wheel4(cv, p, fwx * u, wy * u, wr * u, dist / (wr * u), 150f)
@@ -548,9 +583,7 @@ object Cars {
         // luce fari e fanali (sotto la carrozzeria)
         glow(cv, p, path, u, lt, 0.4321f, -0.2025f, -0.4421f, -0.2237f, dist, 0.50f)
         // ombra a terra
-        fill(p, withA(0x000000, 0.42f))
-        rf.set(-0.52f * u, -0.016f * u, 0.52f * u, 0.026f * u)
-        cv.drawOval(rf, p)
+        groundShadow(cv, p, u, 0.56f)
         // carrozzeria: sagoma + zone di tono tracciate dalla foto (si ricolorano con `body`)
         cv.save()
         cv.scale(u, u)
@@ -564,6 +597,7 @@ object Cars {
         p.style = Paint.Style.FILL
         p.shader = null
         lampLight(cv, p, u, HatchArt.SIL)
+        bodyLight(cv, p, u, lt, HatchArt.SIL, 0.4321f, -0.2025f, -0.4421f, -0.2237f)
         // ruote
         wheelH(cv, p, rwx * u, wy * u, wr * u, dist / (wr * u), nt)
         wheelH(cv, p, fwx * u, wy * u, wr * u, dist / (wr * u), nt)

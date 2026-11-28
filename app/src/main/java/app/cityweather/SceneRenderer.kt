@@ -218,7 +218,6 @@ class SceneRenderer {
         drawRoad(cv)
         drawLamps(cv)
         drawCar(cv, cfg)
-        if (night > 0.3f || wx == Weather.RAIN || wx == Weather.SNOW) drawBokeh(cv)
         if (wx == Weather.RAIN) drawRain(cv)
         if (wx == Weather.SNOW) drawSnow(cv)
         if (r.thunder || (wx == Weather.RAIN && wi > 0.85f)) drawLightning(cv)
@@ -237,22 +236,39 @@ class SceneRenderer {
         p.color = OPAQUE
         p.shader = LinearGradient(0f, 0f, 0f, baseY, top, bot, Shader.TileMode.CLAMP)
         cv.drawRect(0f, 0f, W, H, p)
+        // dissolvenza verso il nero in alto (di notte), come nella reference
+        val fade = 0.78f * night * (1f - cover * 0.3f)
+        if (fade > 0.01f) {
+            p.shader = LinearGradient(
+                0f, 0f, 0f, baseY * 0.62f,
+                withA(0x000000, fade), withA(0x000000, 0f), Shader.TileMode.CLAMP
+            )
+            cv.drawRect(0f, 0f, W, baseY * 0.62f, p)
+        }
         p.shader = null
     }
 
-    /** Alone azzurro morbido nel cielo, a sinistra (come nella reference). */
-    private fun drawSkyGlow(cv: Canvas) {
-        val a = (0.10f + 0.14f * night) * (1f - cover * 0.6f)
+    private fun skyBlob(cv: Canvas, x: Float, y: Float, r: Float, sy: Float, c: Int, a: Float) {
         if (a <= 0.01f) return
-        val c = lerpC(0x3F55D0, TINT[mood], 0.45f)
-        val gx = W * 0.10f
-        val gy = baseY * 0.55f
-        val r = W * 0.80f
+        cv.save()
+        cv.translate(x, y)
+        cv.scale(1f, sy)
         p.style = Paint.Style.FILL
         p.color = OPAQUE
-        p.shader = RadialGradient(gx, gy, r, withA(c, a), withA(c, 0f), Shader.TileMode.CLAMP)
-        cv.drawCircle(gx, gy, r, p)
+        p.shader = RadialGradient(0f, 0f, r, withA(c, a), withA(c, 0f), Shader.TileMode.CLAMP)
+        cv.drawCircle(0f, 0f, r, p)
+        cv.restore()
         p.shader = null
+    }
+
+    /** Aloni nel cielo (come nella reference): azzurro dietro lo skyline a sinistra, viola a destra, foschia all'orizzonte. */
+    private fun drawSkyGlow(cv: Canvas) {
+        val k = (1f - cover * 0.6f)
+        val blue = lerpC(0x2C4CB0, TINT[mood], 0.35f)
+        val violet = lerpC(0x5A3FA0, TINT[mood], 0.35f)
+        skyBlob(cv, W * 0.30f, baseY * 0.58f, W * 0.62f, 1.25f, blue, (0.08f + 0.20f * night) * k)
+        skyBlob(cv, W * 0.88f, baseY * 0.66f, W * 0.55f, 1.15f, violet, (0.05f + 0.15f * night) * k)
+        skyBlob(cv, W * 0.50f, baseY * 0.97f, W * 0.95f, 0.45f, violet, (0.06f + 0.16f * night) * k)
     }
 
     private fun drawStars(cv: Canvas) {
@@ -717,6 +733,13 @@ class SceneRenderer {
             op(lerpC(0x3A3A48, 0x0E0E16, night)), op(lerpC(0x20202C, 0x07070C, night)), Shader.TileMode.CLAMP)
         cv.drawRect(0f, deckBot, W, H, p)
         p.shader = null
+        // bolle di luce nel livello sotto il viadotto: disegnate PRIMA dei pilastri
+        if (night > 0.3f || wx == Weather.RAIN || wx == Weather.SNOW) {
+            cv.save()
+            cv.clipRect(0f, deckBot, W, H)
+            drawBokeh(cv)
+            cv.restore()
+        }
         val sp = W * 0.55f
         val x0 = fmod(-scroll + W * 0.1f, sp)
         p.color = op(lerpC(0x5C5C6C, 0x1E1E2A, night))
@@ -860,17 +883,18 @@ class SceneRenderer {
     }
 
     private fun drawBokeh(cv: Canvas) {
-        val a = 0.16f + 0.22f * max(night, lampOn)
+        val a = 0.07f + 0.10f * max(night, lampOn)
         p.style = Paint.Style.FILL
-        for (i in bkX.indices) {
+        val n = minOf(bkX.size, 9)
+        for (i in 0 until n) {
             val x = fmod(bkX[i] * W - scroll * 0.3f * (0.5f + bkS[i]), W)
-            val y = deckBot + (H - deckBot) * (0.08f + 0.88f * bkY[i])
-            val r = W * (0.016f + 0.03f * bkS[i])
+            val y = deckBot + (H - deckBot) * (0.10f + 0.86f * bkY[i])
+            val r = W * (0.012f + 0.022f * bkS[i])
             val c = BOKEH[i % BOKEH.size]
             p.color = OPAQUE
             p.shader = RadialGradient(
                 x, y, r,
-                intArrayOf(withA(c, a * 0.55f), withA(c, a * 0.85f), withA(c, 0f)),
+                intArrayOf(withA(c, a * 0.50f), withA(c, a * 0.80f), withA(c, 0f)),
                 floatArrayOf(0f, 0.7f, 1f), Shader.TileMode.CLAMP
             )
             cv.drawCircle(x, y, r, p)
