@@ -227,72 +227,72 @@ object Cars {
     }
 
     /**
-     * Luce dei fari come nella reference: due coni che si incrociano e una chiazza di luce sulla strada
-     * davanti all'auto, più un alone rosso dietro con una sottile scia all'altezza del fanale.
-     * Da disegnare PRIMA della carrozzeria (così non copre i dettagli).
+     * Luce dei fari come nella reference: un cono leggero in aria che parte dal faro, un trapezio di luce sull'asfalto
+     * (bordo sinistro netto, subito davanti al muso) e due fasci che si incrociano al suo interno. Dietro: alone rosso e scia.
+     * `nose` = x del punto più avanzato del muso. Da disegnare PRIMA della carrozzeria.
      */
     private fun glow(
         cv: Canvas, p: Paint, path: Path, u: Float, lt: Float,
-        fx: Float, fy: Float, rx: Float, ry: Float, dist: Float
+        fx: Float, fy: Float, rx: Float, ry: Float, dist: Float, nose: Float = 0.50f
     ) {
         if (lt <= 0.02f) return
         val cream = 0xFFEDB8
         val red = 0xFF3A55
-        val reach = 1.45f
+        val pl = nose + 0.03f      // inizio del trapezio a terra
+        val rr = pl + 1.50f        // fine (fuori schermo)
+        val yTL = -0.07f           // bordo lontano a sinistra
+        val yBL = 0.097f           // bordo vicino a sinistra
+        val yTR = -0.25f           // bordo lontano a destra
+        val yBR = 0.105f           // bordo vicino a destra
         p.style = Paint.Style.FILL
         p.xfermode = Gfx.ADD
-
-        // chiazza di luce sul manto stradale (da bordo lontano a bordo vicino della corsia)
         p.color = OPAQUE
-        p.shader = LinearGradient(
-            fx * u, 0f, (fx + reach) * u, 0f,
-            withA(cream, 0.34f * lt), withA(cream, 0f), Shader.TileMode.CLAMP
-        )
+
+        // cono leggero in aria: dal faro verso l'alto a destra, fino al bordo lontano del trapezio
+        p.shader = LinearGradient(fx * u, 0f, rr * u, 0f, withA(cream, 0.10f * lt), withA(cream, 0f), Shader.TileMode.CLAMP)
         path.reset()
-        path.moveTo(fx * u, -0.215f * u)
-        path.lineTo((fx + reach) * u, -0.262f * u)
-        path.lineTo((fx + reach) * u, 0.050f * u)
-        path.lineTo(fx * u, 0.030f * u)
+        path.moveTo(fx * u, fy * u)
+        path.lineTo(rr * u, -0.31f * u)
+        path.lineTo(rr * u, yTR * u)
+        path.lineTo(pl * u, yTL * u)
         path.close()
         cv.drawPath(path, p)
 
-        // due coni incrociati che partono dal faro
-        p.shader = LinearGradient(
-            fx * u, 0f, (fx + reach) * u, 0f,
-            withA(cream, 0.30f * lt), withA(cream, 0f), Shader.TileMode.CLAMP
-        )
+        // trapezio di luce sull'asfalto
+        p.shader = LinearGradient(pl * u, 0f, rr * u, 0f, withA(cream, 0.26f * lt), withA(cream, 0.07f * lt), Shader.TileMode.CLAMP)
         path.reset()
-        path.moveTo(fx * u, (fy - 0.010f) * u)
-        path.lineTo((fx + reach) * u, -0.255f * u)
-        path.lineTo((fx + reach) * u, -0.020f * u)
-        path.lineTo(fx * u, (fy + 0.010f) * u)
-        path.close()
-        cv.drawPath(path, p)
-        path.reset()
-        path.moveTo(fx * u, (fy - 0.010f) * u)
-        path.lineTo((fx + reach) * u, -0.150f * u)
-        path.lineTo((fx + reach) * u, 0.045f * u)
-        path.lineTo(fx * u, (fy + 0.010f) * u)
+        path.moveTo(pl * u, yTL * u)
+        path.lineTo(rr * u, yTR * u)
+        path.lineTo(rr * u, yBR * u)
+        path.lineTo(pl * u, yBL * u)
         path.close()
         cv.drawPath(path, p)
 
-        // aloni caldo sull'asfalto appena davanti all'auto
-        cv.save()
-        cv.translate((fx + 0.42f) * u, -0.07f * u)
-        cv.scale(1f, 0.26f)
-        p.color = OPAQUE
-        p.shader = RadialGradient(0f, 0f, 0.46f * u, withA(cream, 0.24f * lt), withA(cream, 0f), Shader.TileMode.CLAMP)
-        cv.drawCircle(0f, 0f, 0.46f * u, p)
-        cv.restore()
+        // due fasci che si incrociano dentro il trapezio
+        p.shader = LinearGradient(pl * u, 0f, rr * u, 0f, withA(cream, 0.20f * lt), withA(cream, 0.05f * lt), Shader.TileMode.CLAMP)
+        path.reset()
+        path.moveTo(pl * u, yBL * u)
+        path.lineTo(rr * u, yTR * u)
+        path.lineTo(rr * u, -0.12f * u)
+        path.lineTo(pl * u, 0.030f * u)
+        path.close()
+        cv.drawPath(path, p)
+        path.reset()
+        path.moveTo(pl * u, yTL * u)
+        path.lineTo(rr * u, 0.000f * u)
+        path.lineTo(rr * u, yBR * u)
+        path.lineTo(pl * u, -0.005f * u)
+        path.close()
+        cv.drawPath(path, p)
 
         // trattini di luce che scorrono nel fascio
         p.shader = null
         p.color = withA(cream, 0.12f * lt)
         for (i in 0 until 6) {
             val ph = fmod(i * 0.173f - dist / u * 1.4f, 1f)
-            val bx = fx + 0.10f + ph * 0.90f
+            val bx = pl + 0.08f + ph * 0.90f
             val bw = 0.07f + 0.03f * (i % 3)
-            val by = -0.15f + i * 0.02f
+            val by = -0.15f + i * 0.04f
             cv.drawRect(bx * u, by * u, (bx + bw) * u, (by + 0.006f) * u, p)
         }
 
@@ -442,50 +442,52 @@ object Cars {
         else -> shade(l.rgb or OPAQUE, 1f - 0.30f * nt)
     }
 
-    /** Cerchio a 5 razze doppie (come nella reference): gomma, disco freno, razze grigio canna di fucile che ruotano. */
-    private fun wheel3(cv: Canvas, p: Paint, x: Float, y: Float, r: Float, ang: Float) {
-        fill(p, 0xFF101014.toInt())
-        cv.drawCircle(x, y, r, p)
-        p.color = 0xFF2C2C32.toInt()
-        cv.drawCircle(x, y, r * 0.80f, p)
-        p.style = Paint.Style.STROKE
-        p.strokeCap = Paint.Cap.ROUND
-        for (pass in 0 until 2) {
-            p.color = if (pass == 0) 0xFF3E3C46.toInt() else 0xFF8F8C99.toInt()
-            val w = if (pass == 0) 0.15f else 0.035f
-            for (i in 0 until 5) {
-                val a = ang + i * 1.2566371f
-                val mx = x + cos(a) * r * 0.50f
-                val my = y + sin(a) * r * 0.50f
-                p.strokeWidth = r * w
-                cv.drawLine(x + cos(a) * r * 0.12f, y + sin(a) * r * 0.12f, mx, my, p)
-                p.strokeWidth = r * w * 0.6f
-                for (sg in -1..1 step 2) {
-                    val b = a + sg * 0.30f
-                    cv.drawLine(mx, my, x + cos(b) * r * 0.78f, y + sin(b) * r * 0.78f, p)
-                }
-            }
-        }
-        p.color = 0xFF8F8C99.toInt()
-        p.strokeWidth = r * 0.05f
-        cv.drawCircle(x, y, r * 0.78f, p)
+    /** Cerchio della supercar (reference): gomma scura, pinza rossa, 12 razze sottili che ruotano, anello chiaro e mozzo. */
+    private fun wheel4(cv: Canvas, p: Paint, x: Float, y: Float, r: Float, ang: Float, caliper: Float) {
         p.style = Paint.Style.FILL
-        p.color = 0xFF15151A.toInt()
-        cv.drawCircle(x, y, r * 0.13f, p)
+        p.color = 0xFF0A0A12.toInt()
+        cv.drawCircle(x, y, r * 1.02f, p)
+        p.color = 0xFF14141F.toInt()
+        cv.drawCircle(x, y, r * 0.90f, p)
+        // pinza freno (dietro le razze)
+        p.style = Paint.Style.STROKE
+        p.strokeCap = Paint.Cap.BUTT
+        p.strokeWidth = r * 0.17f
+        p.color = 0xFFD6453A.toInt()
+        rf.set(x - r * 0.56f, y - r * 0.56f, x + r * 0.56f, y + r * 0.56f)
+        cv.drawArc(rf, caliper, 62f, false, p)
+        // razze sottili, leggermente inclinate
+        p.strokeCap = Paint.Cap.ROUND
+        p.strokeWidth = r * 0.05f
+        p.color = 0xFF4B4268.toInt()
+        for (i in 0 until 12) {
+            val a = ang + i * 0.5235988f
+            val b = a + 0.16f
+            cv.drawLine(x + cos(a) * r * 0.15f, y + sin(a) * r * 0.15f, x + cos(b) * r * 0.88f, y + sin(b) * r * 0.88f, p)
+        }
+        // anello chiaro del cerchio
+        p.color = 0xFFAD97C4.toInt()
+        p.strokeWidth = r * 0.085f
+        cv.drawCircle(x, y, r * 0.935f, p)
+        p.style = Paint.Style.FILL
+        p.color = 0xFFB8A5D0.toInt()
+        cv.drawCircle(x, y, r * 0.17f, p)
+        p.color = 0xFF2A2440.toInt()
+        cv.drawCircle(x, y, r * 0.05f, p)
     }
 
     private fun hyper(cv: Canvas, p: Paint, path: Path, u: Float, body: Int, nt: Float, lt: Float, dist: Float) {
-        val wr = 0.0765f
-        val wy = -0.0765f
-        val fwx = 0.297f
-        val rwx = -0.318f
-        // alone fari (sotto la carrozzeria)
-        glow(cv, p, path, u, lt, 0.49f, -0.105f, -0.455f, -0.176f, dist)
+        val wr = 0.0628f
+        val wy = -0.0636f
+        val fwx = 0.2864f
+        val rwx = -0.3315f
+        // luce fari e fanali (sotto la carrozzeria)
+        glow(cv, p, path, u, lt, 0.436f, -0.084f, -0.440f, -0.152f, dist, 0.50f)
         // ombra a terra
         fill(p, withA(0x000000, 0.45f))
         rf.set(-0.54f * u, -0.014f * u, 0.54f * u, 0.026f * u)
         cv.drawOval(rf, p)
-        // carrozzeria: sagoma + zone di tono ricavate dalla reference (si ricolorano con `body`)
+        // carrozzeria: sagoma + zone di tono tracciate dalla reference in alta definizione (si ricolorano con `body`)
         cv.save()
         cv.scale(u, u)
         fill(p, body)
@@ -498,19 +500,11 @@ object Cars {
         p.style = Paint.Style.FILL
         p.shader = null
         lampLight(cv, p, u, HyperArt.SIL)
-        // faro: "Y" diurna
-        stroke(p, 0.0050f * u, lerpC(0xE8EEF8, 0xFFFFFF, lt))
-        line(cv, p, u, 0.391f, -0.1417f, 0.4547f, -0.101f)
-        line(cv, p, u, 0.4547f, -0.101f, 0.4906f, -0.101f)
-        line(cv, p, u, 0.4547f, -0.101f, 0.4268f, -0.058f)
-        // fanale posteriore
-        fill(p, lerpC(0xB02840, 0xFF4A70, lt))
-        poly(cv, p, path, u, -0.476f, -0.1835f, -0.428f, -0.1895f, -0.428f, -0.1817f, -0.450f, -0.1638f, -0.4718f, -0.1757f)
         // ruote
-        wheel3(cv, p, rwx * u, wy * u, wr * u, dist / (wr * u))
-        wheel3(cv, p, fwx * u, wy * u, wr * u, dist / (wr * u))
+        wheel4(cv, p, rwx * u, wy * u, wr * u, dist / (wr * u), -28f)
+        wheel4(cv, p, fwx * u, wy * u, wr * u, dist / (wr * u), 150f)
         p.style = Paint.Style.FILL
-        bloom(cv, p, u, lt, 0.46f, -0.10f, -0.45f, -0.176f)
+        bloom(cv, p, u, lt, 0.436f, -0.084f, -0.440f, -0.152f)
     }
 
     // ---------- utilitaria (hatchback, sagoma dal tracciato SVG, specchiata verso destra) ----------
