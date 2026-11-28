@@ -126,8 +126,8 @@ class MainActivity : Activity() {
         val r = java.util.Random()
         Scenes.apply(this, r.nextInt(Scenes.NAMES.size))
         put {
-            putInt("car", r.nextInt(Cars.NAMES.size))
-            putInt("carColor", r.nextInt(Cars.COLORS.size + 1))
+            putInt("carId", r.nextInt(Cars.NAMES.size))
+            putInt("carColorIdx", r.nextInt(Cars.COLORS.size))
         }
         render()
     }
@@ -255,19 +255,11 @@ class MainActivity : Activity() {
         hs.isHorizontalScrollBarEnabled = false
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
-        for (i in 0..9) {
+        for (i in Cars.COLORS.indices) {
             val v = View(this)
             val g = GradientDrawable()
             g.shape = GradientDrawable.OVAL
-            if (i == 0) {
-                g.gradientType = GradientDrawable.SWEEP_GRADIENT
-                g.colors = intArrayOf(
-                    0xFFFF3B30.toInt(), 0xFFFFCC00.toInt(), 0xFF34C759.toInt(),
-                    0xFF00C7BE.toInt(), 0xFF2962FF.toInt(), 0xFFAF52DE.toInt(), 0xFFFF3B30.toInt()
-                )
-            } else {
-                g.setColor(Cars.COLORS[i - 1] or 0xFF000000.toInt())
-            }
+            g.setColor(Cars.COLORS[i] or 0xFF000000.toInt())
             g.setStroke(dp(3), if (i == sel) Color.WHITE else 0xFF3A3A4A.toInt())
             v.background = g
             v.setOnClickListener { onPick(i) }
@@ -349,12 +341,12 @@ class MainActivity : Activity() {
 
         val car = card("Auto")
         chips(car, Cars.NAMES.toList(), c.car) { i ->
-            put { putInt("car", i) }
+            put { putInt("carId", i) }
             render()
         }
         label(car, "Colore")
         colorDots(car, c.carColor) { i ->
-            put { putInt("carColor", i) }
+            put { putInt("carColorIdx", i) }
             render()
         }
         label(car, "Guida")

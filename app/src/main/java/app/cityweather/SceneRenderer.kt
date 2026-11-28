@@ -34,7 +34,7 @@ class SceneRenderer {
         private val TINT = intArrayOf(0x6A5ACD, 0x2A7F8E, 0xB07A9A, 0x9A7A50)
         private val WARM = intArrayOf(0xE8C890, 0x9FF0FF, 0xFFD0E0, 0xFFC870)
         private val COOL = intArrayOf(0x7FB0D8, 0xE8C890, 0xA8B8F0, 0x9FD0F0)
-        private val BOKEH = intArrayOf(0x3A8AA0, 0xB07A3A, 0x9A4A7A)
+        private val BOKEH = intArrayOf(0x3A8AA0, 0xB07A3A, 0x9A4A7A, 0xE0709A, 0x5CC8E0, 0xE8B050)
         private const val PIF = 3.1415927f
         private const val TILE = 1.4f
     }
@@ -59,9 +59,9 @@ class SceneRenderer {
     private val pxs = FloatArray(800)
     private val pys = FloatArray(800)
     private val prs = FloatArray(800)
-    private val bkX = FloatArray(12)
-    private val bkY = FloatArray(12)
-    private val bkS = FloatArray(12)
+    private val bkX = FloatArray(18)
+    private val bkY = FloatArray(18)
+    private val bkS = FloatArray(18)
     private val rainPts = FloatArray(800 * 4)
     private val snowA = FloatArray(800 * 2)
     private val snowB = FloatArray(800 * 2)
@@ -101,9 +101,9 @@ class SceneRenderer {
 
     init {
         val rnd = java.util.Random(11)
-        gen(far, rnd, 0.06f, 0.11f, 0.14f, 0.46f, 0.7f)
-        gen(mid, rnd, 0.06f, 0.10f, 0.10f, 0.38f, 0.85f)
-        gen(near, rnd, 0.05f, 0.09f, 0.06f, 0.30f, 1.0f)
+        gen(far, rnd, 0.06f, 0.11f, 0.10f, 0.34f, 0.7f)
+        gen(mid, rnd, 0.06f, 0.10f, 0.08f, 0.29f, 0.85f)
+        gen(near, rnd, 0.05f, 0.09f, 0.05f, 0.23f, 1.0f)
         far.add(Bld(0.35f, 0.075f, 0.52f, 5))
         far.add(Bld(1.05f, 0.07f, 0.46f, 6))
         for (i in starX.indices) {
@@ -203,6 +203,7 @@ class SceneRenderer {
         baseY = roadY
 
         drawSky(cv)
+        drawSkyGlow(cv)
         drawStars(cv)
         drawBodies(cv, s)
         drawClouds(cv)
@@ -236,6 +237,21 @@ class SceneRenderer {
         p.color = OPAQUE
         p.shader = LinearGradient(0f, 0f, 0f, baseY, top, bot, Shader.TileMode.CLAMP)
         cv.drawRect(0f, 0f, W, H, p)
+        p.shader = null
+    }
+
+    /** Alone azzurro morbido nel cielo, a sinistra (come nella reference). */
+    private fun drawSkyGlow(cv: Canvas) {
+        val a = (0.10f + 0.14f * night) * (1f - cover * 0.6f)
+        if (a <= 0.01f) return
+        val c = lerpC(0x3F55D0, TINT[mood], 0.45f)
+        val gx = W * 0.10f
+        val gy = baseY * 0.55f
+        val r = W * 0.80f
+        p.style = Paint.Style.FILL
+        p.color = OPAQUE
+        p.shader = RadialGradient(gx, gy, r, withA(c, a), withA(c, 0f), Shader.TileMode.CLAMP)
+        cv.drawCircle(gx, gy, r, p)
         p.shader = null
     }
 
@@ -336,6 +352,15 @@ class SceneRenderer {
             val on = (lastT * 1.5f).toInt() % 2 == 0
             p.color = withA(if (on) 0xFF3B30 else 0xFFFFFF, night)
             cv.drawCircle(x, y + s * 0.06f, 2.5f * dens, p)
+            p.xfermode = Gfx.ADD
+            p.color = OPAQUE
+            p.shader = RadialGradient(
+                x, y + s * 0.06f, 16f * dens,
+                withA(if (on) 0xFF5A4A else 0xFFFFFF, 0.55f * night), withA(0xFFFFFF, 0f), Shader.TileMode.CLAMP
+            )
+            cv.drawCircle(x, y + s * 0.06f, 16f * dens, p)
+            p.shader = null
+            p.xfermode = null
         }
     }
 
@@ -392,10 +417,11 @@ class SceneRenderer {
                           deco: Boolean, idBase: Int) {
         val tile = W * TILE
         val c2 = shade(col, 0.86f)
-        val ch = H * 0.0145f
+        val ch = H * (if (winMode == 2) 0.0105f else 0.0125f)
         val bottom = baseY + H * 0.02f
         val winA = (0.04f + 0.90f * night + 0.20f * cover).coerceAtMost(1f)
-        val decoA = 0.25f + 0.55f * night
+        val decoA = 0.30f + 0.65f * night
+        val tt = (lastT * 0.2f).toInt()
         p.style = Paint.Style.FILL
         for (i in 0 until list.size) {
             val b = list[i]
@@ -408,7 +434,32 @@ class SceneRenderer {
                 tower(cv, px + bw * 0.5f, bw, bh, shade(col, 0.92f))
                 continue
             }
+            // faro di ricerca che oscilla sul tetto di alcuni palazzi (come nella reference)
+            if (deco && idBase == 100 && night > 0.3f && b.tier != 3 && hash(idBase + i, 1, 1) % 7 == 0) {
+                val ang = -1.10f + 0.22f * sin(lastT * 0.4f + i)
+                val len = H * 0.36f
+                val sx = px + bw * 0.5f
+                val sy = y0 - H * 0.012f
+                val ex = sx + cos(ang) * len
+                val ey = sy + sin(ang) * len
+                val nx = -sin(ang)
+                val ny = cos(ang)
+                val hw = len * 0.10f
+                p.xfermode = Gfx.ADD
+                p.color = OPAQUE
+                p.shader = LinearGradient(sx, sy, ex, ey, withA(0xE8E0FF, 0.16f * night), withA(0xE8E0FF, 0f), Shader.TileMode.CLAMP)
+                path.reset()
+                path.moveTo(sx - nx * 1.5f * dens, sy - ny * 1.5f * dens)
+                path.lineTo(sx + nx * 1.5f * dens, sy + ny * 1.5f * dens)
+                path.lineTo(ex + nx * hw, ey + ny * hw)
+                path.lineTo(ex - nx * hw, ey - ny * hw)
+                path.close()
+                cv.drawPath(path, p)
+                p.shader = null
+                p.xfermode = null
+            }
             p.color = col
+            val crown = b.tier == 0 && hash(idBase + i, 3, 5) % 5 == 0
             if (b.tier == 3) {
                 path.reset()
                 path.moveTo(px, bottom); path.lineTo(px, y0)
@@ -418,35 +469,78 @@ class SceneRenderer {
                 cv.drawRect(px, y0, px + bw, bottom, p)
                 if (b.tier == 1) cv.drawRect(px + bw * 0.15f, y0 - H * 0.01f, px + bw * 0.85f, y0, p)
                 else if (b.tier == 2) cv.drawRect(px + bw * 0.48f, y0 - H * 0.025f, px + bw * 0.52f, y0, p)
+                else if (crown) {
+                    // corona a gradoni con antenna
+                    cv.drawRect(px + bw * 0.12f, y0 - H * 0.008f, px + bw * 0.88f, y0, p)
+                    cv.drawRect(px + bw * 0.28f, y0 - H * 0.016f, px + bw * 0.72f, y0 - H * 0.008f, p)
+                    cv.drawRect(px + bw * 0.49f, y0 - H * 0.040f, px + bw * 0.51f, y0 - H * 0.016f, p)
+                }
             }
             p.color = c2
             cv.drawRect(px + bw * 0.74f, y0, px + bw, bottom, p)
+            if (b.tier != 3) {
+                // bordo alto chiaro sulla faccia illuminata
+                p.color = withA(0xDCD6FF, 0.06f + 0.06f * night)
+                cv.drawRect(px, y0, px + bw * 0.74f, y0 + 1.5f * dens, p)
+            }
+            if (crown && night > 0.2f) {
+                val on = ((lastT * 1.2f).toInt() + i) % 2 == 0
+                p.color = withA(0xFF3B30, if (on) night else night * 0.25f)
+                cv.drawCircle(px + bw * 0.5f, y0 - H * 0.040f, 2f * dens, p)
+            }
             if (deco) {
                 val dd = hash(idBase + i, 7, 9) % 6
+                val gl = decoA * 0.25f
+                p.xfermode = Gfx.ADD
                 if (dd == 0) {
+                    p.color = withA(0x5CB0E0, gl)
+                    cv.drawRect(px + bw * 0.12f - 3f * dens, y0, px + bw * 0.12f + 6f * dens, y0 + bh * 0.55f, p)
                     p.color = withA(0x5CB0E0, decoA)
-                    cv.drawRect(px + bw * 0.12f, y0, px + bw * 0.12f + 3f * dens, y0 + bh * 0.55f, p)
+                    cv.drawRect(px + bw * 0.12f, y0, px + bw * 0.12f + 2.5f * dens, y0 + bh * 0.55f, p)
                 } else if (dd == 1) {
+                    p.color = withA(0xD070B0, gl)
+                    cv.drawRect(px + bw * 0.15f, y0 + bh * 0.08f - 3f * dens, px + bw * 0.70f, y0 + bh * 0.08f + 5.5f * dens, p)
                     p.color = withA(0xD070B0, decoA)
                     cv.drawRect(px + bw * 0.15f, y0 + bh * 0.08f, px + bw * 0.70f, y0 + bh * 0.08f + 2.5f * dens, p)
                 } else if (dd == 2) {
+                    p.color = withA(0x5CB0E0, gl)
+                    cv.drawRect(px + bw * 0.55f, y0 + bh * 0.20f - 3f * dens, px + bw * 0.95f, y0 + bh * 0.20f + 5.5f * dens, p)
                     p.color = withA(0x5CB0E0, decoA)
                     cv.drawRect(px + bw * 0.55f, y0 + bh * 0.20f, px + bw * 0.95f, y0 + bh * 0.20f + 2.5f * dens, p)
+                } else if (dd == 3) {
+                    // doppia linea verticale ciano lungo il palazzo
+                    p.color = withA(0x5CB0E0, decoA * 0.9f)
+                    cv.drawRect(px + bw * 0.62f, y0 + bh * 0.05f, px + bw * 0.62f + 2f * dens, y0 + bh * 0.80f, p)
+                    cv.drawRect(px + bw * 0.80f, y0 + bh * 0.05f, px + bw * 0.80f + 2f * dens, y0 + bh * 0.80f, p)
+                } else if (dd == 4) {
+                    // due barre rosa orizzontali
+                    p.color = withA(0xE070B8, decoA)
+                    cv.drawRect(px + bw * 0.10f, y0 + bh * 0.30f, px + bw * 0.55f, y0 + bh * 0.30f + 2.5f * dens, p)
+                    cv.drawRect(px + bw * 0.10f, y0 + bh * 0.62f, px + bw * 0.40f, y0 + bh * 0.62f + 2.5f * dens, p)
                 }
+                p.xfermode = null
             }
             if (winMode > 0) {
-                val cols = max(2, (bw / (W * (if (winMode == 2) 0.026f else 0.036f))).toInt())
+                val cols = max(2, (bw / (W * (if (winMode == 2) 0.019f else 0.026f))).toInt())
                 val rows = (bh / ch).toInt() - 1
                 val cw = bw / cols
-                val a = winA * (if (winMode == 2) 0.9f else 0.55f)
+                val a = winA * (if (winMode == 2) 0.95f else 0.60f)
                 for (rv in 1..rows) {
                     for (cc in 0 until cols) {
                         val hh = hash(idBase + i, rv, cc)
-                        if (hh % 100 < 28) {
-                            p.color = withA(if ((hh shr 8) % 4 == 0) COOL[mood] else WARM[mood], a)
-                            val wx0 = px + cc * cw + cw * 0.30f
-                            val wy0 = y0 + rv * ch + ch * 0.25f
-                            cv.drawRect(wx0, wy0, wx0 + cw * 0.40f, wy0 + ch * 0.30f, p)
+                        if (hh % 100 < 26) {
+                            // qualche finestra si accende/spegne lentamente
+                            if ((hh shr 12) % 13 == 0 && ((tt + (hh shr 4)) % 6) < 2) continue
+                            val kc = (hh shr 8) % 6
+                            val wc = when (kc) {
+                                0, 1 -> COOL[mood]
+                                2 -> 0xF29CC4
+                                else -> WARM[mood]
+                            }
+                            p.color = withA(wc, a)
+                            val wx0 = px + cc * cw + cw * 0.34f
+                            val wy0 = y0 + rv * ch + ch * 0.30f
+                            cv.drawRect(wx0, wy0, wx0 + cw * 0.32f, wy0 + ch * 0.26f, p)
                         }
                     }
                 }
@@ -454,9 +548,11 @@ class SceneRenderer {
         }
     }
 
+    /** Grattacielo a guglia (come quello della reference): sagoma chiara, lato in ombra, finestre in colonna e faro a stella. */
     private fun tower(cv: Canvas, cx: Float, tw: Float, th: Float, col: Int) {
         val by = baseY + H * 0.02f
-        p.color = col
+        p.style = Paint.Style.FILL
+        p.color = lerpC(col, 0xB8B0E0, 0.16f)
         path.reset()
         path.moveTo(cx - tw * 0.5f, by)
         path.lineTo(cx - tw * 0.42f, by - th * 0.22f)
@@ -478,9 +574,46 @@ class SceneRenderer {
         path.lineTo(cx + tw * 0.5f, by)
         path.close()
         cv.drawPath(path, p)
+        // metà destra in ombra
+        cv.save()
+        cv.clipRect(cx, by - th - 10f * dens, cx + tw, by)
+        p.color = withA(0x000000, 0.22f)
+        cv.drawPath(path, p)
+        cv.restore()
         if (night > 0.2f) {
+            // finestre in colonna lungo la guglia
+            for (j in 0..13) {
+                val fr = 0.05f + 0.062f * j
+                val yy = by - th * fr
+                p.color = withA(WARM[mood], 0.65f * night)
+                cv.drawRect(cx - 1f * dens, yy, cx + 1f * dens, yy + 2f * dens, p)
+                if (fr < 0.45f) {
+                    cv.drawRect(cx - tw * 0.10f, yy, cx - tw * 0.10f + 2f * dens, yy + 2f * dens, p)
+                    cv.drawRect(cx + tw * 0.10f, yy, cx + tw * 0.10f + 2f * dens, yy + 2f * dens, p)
+                }
+            }
+            // faro rosso lampeggiante a metà altezza
             p.color = withA(0xFF3B30, night * (0.5f + 0.5f * sin(lastT * 3f)))
-            cv.drawCircle(cx, by - th, 4f * dens, p)
+            cv.drawCircle(cx, by - th * 0.72f, 2.5f * dens, p)
+            // faro in cima: alone azzurro e riflesso a stella
+            val pulse = 0.7f + 0.3f * sin(lastT * 2.2f)
+            val bx = cx
+            val bY = by - th
+            p.xfermode = Gfx.ADD
+            p.color = OPAQUE
+            p.shader = RadialGradient(bx, bY, W * 0.035f, withA(0xCFE4FF, 0.55f * night * pulse), withA(0xCFE4FF, 0f), Shader.TileMode.CLAMP)
+            cv.drawCircle(bx, bY, W * 0.035f, p)
+            p.shader = null
+            p.color = withA(0xFFFFFF, 0.85f * night * pulse)
+            cv.drawCircle(bx, bY, 2f * dens, p)
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = 1f * dens
+            p.strokeCap = Paint.Cap.ROUND
+            p.color = withA(0xDDEBFF, 0.45f * night * pulse)
+            cv.drawLine(bx - W * 0.02f, bY, bx + W * 0.02f, bY, p)
+            cv.drawLine(bx, bY - W * 0.02f, bx, bY + W * 0.02f, p)
+            p.style = Paint.Style.FILL
+            p.xfermode = null
         }
     }
 
@@ -650,8 +783,16 @@ class SceneRenderer {
                 p.xfermode = Gfx.ADD
                 p.style = Paint.Style.FILL
                 p.color = OPAQUE
-                p.shader = RadialGradient(hx, hy, W * 0.09f, withA(0xF5E6B8, 0.35f * lampOn), withA(0xF5E6B8, 0f), Shader.TileMode.CLAMP)
-                cv.drawCircle(hx, hy, W * 0.09f, p)
+                p.shader = RadialGradient(hx, hy, W * 0.11f, withA(0xF5E6B8, 0.45f * lampOn), withA(0xF5E6B8, 0f), Shader.TileMode.CLAMP)
+                cv.drawCircle(hx, hy, W * 0.11f, p)
+                // chiazza di luce dove il cono tocca il parapetto
+                cv.save()
+                cv.translate(hx, roadY)
+                cv.scale(1f, 0.20f)
+                p.color = OPAQUE
+                p.shader = RadialGradient(0f, 0f, W * 0.09f, withA(0xF5E6B8, 0.30f * lampOn), withA(0xF5E6B8, 0f), Shader.TileMode.CLAMP)
+                cv.drawCircle(0f, 0f, W * 0.09f, p)
+                cv.restore()
                 p.color = OPAQUE
                 p.shader = LinearGradient(hx, hy, hx, roadY, withA(0xF5E6B8, 0.30f * lampOn), withA(0xF5E6B8, 0.05f * lampOn), Shader.TileMode.CLAMP)
                 path.reset()
@@ -683,20 +824,35 @@ class SceneRenderer {
         }
     }
 
+    private val lampRelBuf = FloatArray(4)
+
+    /** Posizione dei lampioni vicini all'auto, in unità u relative al centro dell'auto (per illuminarla quando ci passa sotto). */
+    private fun nearLamps(cx: Float, u: Float): Int {
+        val sp = W * 0.53f
+        val x0 = fmod(-scroll + W * 0.04f, sp)
+        val arm = W * 0.054f
+        var n = 0
+        var k = -1
+        while (k * sp + x0 < W + sp && n < lampRelBuf.size) {
+            val hx = x0 + k * sp + arm
+            val rel = (hx - cx) / u
+            if (rel > -1.3f && rel < 1.3f) lampRelBuf[n++] = rel
+            k++
+        }
+        return n
+    }
+
     private fun drawCar(cv: Canvas, cfg: Config) {
         val spdFrac = (speedCur / (W * 0.30f)).coerceIn(0f, 1.6f)
         val u = W * 0.345f
         val gy = roadY + H * 0.064f
         val bob = sin(lastT * 11f) * u * 0.0016f * spdFrac
         val cx = W * 0.31f
-        val colorRgb = when {
-            cfg.carColor in 1..Cars.COLORS.size -> Cars.COLORS[cfg.carColor - 1]
-            cfg.car in Cars.AUTO.indices -> Cars.AUTO[cfg.car]
-            else -> 0xF2F2F2
-        }
+        val colorRgb = Cars.COLORS[cfg.carColor.coerceIn(0, Cars.COLORS.size - 1)]
+        val nl = if (lampOn > 0.05f) nearLamps(cx, u) else 0
         cv.save()
         cv.translate(cx, gy + bob)
-        Cars.draw(cv, p, path, cfg.car, u, op(colorRgb), night, lightsOn, lastT, scroll)
+        Cars.draw(cv, p, path, cfg.car, u, op(colorRgb), night, lightsOn, lastT, scroll, lampRelBuf, nl, lampOn)
         cv.restore()
         p.style = Paint.Style.FILL
         p.shader = null
@@ -704,14 +860,22 @@ class SceneRenderer {
     }
 
     private fun drawBokeh(cv: Canvas) {
-        val a = 0.10f + 0.10f * max(night, lampOn)
+        val a = 0.16f + 0.22f * max(night, lampOn)
         p.style = Paint.Style.FILL
         for (i in bkX.indices) {
             val x = fmod(bkX[i] * W - scroll * 0.3f * (0.5f + bkS[i]), W)
-            val y = deckBot + (H - deckBot) * (0.10f + 0.85f * bkY[i])
-            p.color = withA(BOKEH[i % 3], a)
-            cv.drawCircle(x, y, W * (0.012f + 0.02f * bkS[i]), p)
+            val y = deckBot + (H - deckBot) * (0.08f + 0.88f * bkY[i])
+            val r = W * (0.016f + 0.03f * bkS[i])
+            val c = BOKEH[i % BOKEH.size]
+            p.color = OPAQUE
+            p.shader = RadialGradient(
+                x, y, r,
+                intArrayOf(withA(c, a * 0.55f), withA(c, a * 0.85f), withA(c, 0f)),
+                floatArrayOf(0f, 0.7f, 1f), Shader.TileMode.CLAMP
+            )
+            cv.drawCircle(x, y, r, p)
         }
+        p.shader = null
     }
 
     private fun drawRain(cv: Canvas) {

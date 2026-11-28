@@ -32,6 +32,25 @@ object Prefs {
     fun sp(c: Context): SharedPreferences =
         c.getSharedPreferences("cw_prefs", Context.MODE_PRIVATE)
 
+    /** Auto: indici nuovi 0 = SUV, 1 = Supercar, 2 = Utilitaria. Migra il vecchio valore ("car") se serve. */
+    private fun carId(p: SharedPreferences): Int {
+        if (p.contains("carId")) return p.getInt("carId", 0).coerceIn(0, Cars.NAMES.size - 1)
+        return when (p.getInt("car", 0)) {
+            0 -> 0 // SUV
+            2 -> 1 // Supercar
+            4 -> 2 // Utilitaria
+            else -> 1 // coupé / superbike rimosse -> Supercar
+        }
+    }
+
+    /** Colore: indice 0..8 nei colori fissi. Il vecchio "Auto" (rotella) diventa Viola. */
+    private fun carColorIdx(p: SharedPreferences): Int {
+        val last = Cars.COLORS.size - 1
+        if (p.contains("carColorIdx")) return p.getInt("carColorIdx", last).coerceIn(0, last)
+        val old = p.getInt("carColor", 0)
+        return if (old in 1..Cars.COLORS.size) old - 1 else last
+    }
+
     fun load(c: Context): Config {
         val p = sp(c)
         return Config(
@@ -41,8 +60,8 @@ object Prefs {
             weather = p.getInt("weather", Weather.CLEAR),
             intensity = p.getFloat("intensity", 0.6f),
             mood = p.getInt("mood", 0).coerceIn(0, 3),
-            car = p.getInt("car", 0).coerceIn(0, Cars.NAMES.size - 1),
-            carColor = p.getInt("carColor", 0).coerceIn(0, Cars.COLORS.size),
+            car = carId(p),
+            carColor = carColorIdx(p),
             driving = p.getInt("driving", 0).coerceIn(0, 2),
             position = p.getFloat("position", 0.05f),
             fps = p.getInt("fps", 30),
