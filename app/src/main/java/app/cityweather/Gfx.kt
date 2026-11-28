@@ -1,8 +1,12 @@
 package app.cityweather
 
 import android.graphics.Color
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 
 object Gfx {
+    val ADD = PorterDuffXfermode(PorterDuff.Mode.ADD)
+
     fun lerpC(a: Int, b: Int, t: Float): Int {
         val k = if (t < 0f) 0f else if (t > 1f) 1f else t
         val r = (Color.red(a) + (Color.red(b) - Color.red(a)) * k).toInt()

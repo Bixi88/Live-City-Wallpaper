@@ -25,6 +25,7 @@ data class Config(
     val fps: Int,
     val quality: Int,
     val touch: Boolean,
+    val tilt: Boolean,
     val scene: Int
 )
 
@@ -48,6 +49,7 @@ object Prefs {
             fps = p.getInt("fps", 30),
             quality = p.getInt("quality", 1).coerceIn(0, 2),
             touch = p.getBoolean("touch", true),
+            tilt = p.getBoolean("tilt", true),
             scene = p.getInt("scene", -1)
         )
     }
