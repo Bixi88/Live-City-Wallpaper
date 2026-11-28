@@ -1,9 +1,12 @@
-name: Build APK
+name: Build APK e Release
 
 on:
   push:
     branches: [main, master]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -16,18 +19,21 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      # L'SDK Android è già preinstallato su ubuntu-latest: niente setup-android.
-      - name: Accept Android SDK licenses
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - uses: android-actions/setup-android@v3
 
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
 
-      - name: Build debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+      - name: Build APK
+        run: gradle assembleDebug --no-daemon
 
-      - uses: actions/upload-artifact@v4
+      - name: Rinomina APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk CityWeather-v${{ github.run_number }}.apk
+
+      - name: Crea release
+        uses: softprops/action-gh-release@v2
         with:
-          name: CityWeather-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          tag_name: v${{ github.run_number }}
+          name: City Weather v${{ github.run_number }}
+          files: CityWeather-v${{ github.run_number }}.apk
