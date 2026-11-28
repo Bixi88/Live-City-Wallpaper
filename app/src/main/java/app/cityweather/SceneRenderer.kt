@@ -8,6 +8,7 @@ import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
+import app.cityweather.Gfx.OPAQUE
 import app.cityweather.Gfx.fmod
 import app.cityweather.Gfx.gray
 import app.cityweather.Gfx.lerpC
@@ -235,6 +236,7 @@ class SceneRenderer {
 
     private fun drawSky(cv: Canvas) {
         p.style = Paint.Style.FILL
+        p.color = OPAQUE // l'alpha del paint moltiplica lo shader
         p.shader = LinearGradient(0f, 0f, 0f, baseY, top, bot, Shader.TileMode.CLAMP)
         cv.drawRect(0f, 0f, W, H, p)
         p.shader = null
@@ -258,6 +260,7 @@ class SceneRenderer {
             val y = baseY * 0.9f - sin(pr.coerceIn(0f, 1f) * PIF) * baseY * 0.66f
             val a = 1f - cover * 0.6f
             val col = lerpC(0xFFB070, 0xFFF4D0, tw2)
+            p.color = OPAQUE // l'alpha del paint moltiplica lo shader
             p.shader = RadialGradient(x, y, W * 0.22f, withA(col, 0.5f * a), withA(col, 0f), Shader.TileMode.CLAMP)
             cv.drawCircle(x, y, W * 0.22f, p)
             p.shader = null
@@ -270,6 +273,7 @@ class SceneRenderer {
             val y = baseY * 0.9f - sin(mp * PIF) * baseY * 0.66f
             val edge = (min(mp, 1f - mp) * 8f).coerceIn(0f, 1f)
             val a = edge * (1f - cover * 0.5f)
+            p.color = OPAQUE // l'alpha del paint moltiplica lo shader
             p.shader = RadialGradient(x, y, W * 0.16f, withA(0xBFD0FF, 0.22f * a), withA(0xBFD0FF, 0f), Shader.TileMode.CLAMP)
             cv.drawCircle(x, y, W * 0.16f, p)
             p.shader = null
@@ -317,6 +321,7 @@ class SceneRenderer {
         val x = W * 1.1f - (ph / dur) * (W * 1.3f)
         val y = baseY * 0.20f + sin(ph * 0.3f) * H * 0.003f
         val col = lerpC(0xE6E8F2, 0x30344D, night * 0.7f)
+        p.color = OPAQUE // l'alpha del paint moltiplica lo shader
         p.shader = LinearGradient(x + s * 0.5f, y, x + s * 0.5f + W * 0.35f, y,
             withA(0xFFFFFF, 0.28f * (1f - night * 0.6f)), withA(0xFFFFFF, 0f), Shader.TileMode.CLAMP)
         cv.drawRect(x + s * 0.5f, y - 1.5f * dens, x + s * 0.5f + W * 0.35f, y + 1.5f * dens, p)
@@ -371,6 +376,7 @@ class SceneRenderer {
         }
         if (night > 0.3f) {
             p.xfermode = Gfx.ADD
+            p.color = OPAQUE // l'alpha del paint moltiplica lo shader
             p.shader = LinearGradient(x + s * 0.2f, y + s * 0.1f, x + s * 0.5f, y + s * 1.8f,
                 withA(0xFFF1C8, 0.22f * night), withA(0xFFF1C8, 0f), Shader.TileMode.CLAMP)
             path.reset()
@@ -489,6 +495,7 @@ class SceneRenderer {
     private fun drawHaze(cv: Canvas) {
         val hz = lerpC(bot, 0x5A6AD8, night * 0.35f)
         p.style = Paint.Style.FILL
+        p.color = OPAQUE // l'alpha del paint moltiplica lo shader
         p.shader = LinearGradient(
             0f, baseY - H * 0.28f, 0f, baseY,
             withA(hz, 0f), withA(hz, 0.32f + 0.3f * cover), Shader.TileMode.CLAMP
@@ -549,6 +556,7 @@ class SceneRenderer {
             p.color = 0xFF0C0C14.toInt()
             cv.drawRect(sx - gap, ty + th * 0.2f, sx + 1f, railTop, p)
             // corpo
+            p.color = OPAQUE // l'alpha del paint moltiplica lo shader
             p.shader = LinearGradient(0f, ty, 0f, railTop,
                 op(lerpC(0xC4CCE4, 0x8790B0, night)), op(lerpC(0x8791B2, 0x464E70, night)), Shader.TileMode.CLAMP)
             rf.set(sx, ty, sx + carW, railTop)
@@ -574,8 +582,10 @@ class SceneRenderer {
         val fx = x + len
         val fy = ty + th * 0.72f
         p.xfermode = Gfx.ADD
+        p.color = OPAQUE // l'alpha del paint moltiplica lo shader
         p.shader = RadialGradient(fx, fy, W * 0.05f, withA(0xFFF1C8, 0.55f * max(night, 0.3f)), withA(0xFFF1C8, 0f), Shader.TileMode.CLAMP)
         cv.drawCircle(fx, fy, W * 0.05f, p)
+        p.color = OPAQUE // l'alpha del paint moltiplica lo shader
         p.shader = RadialGradient(x, fy, W * 0.04f, withA(0xFF3B30, 0.55f * max(night, 0.3f)), withA(0xFF3B30, 0f), Shader.TileMode.CLAMP)
         cv.drawCircle(x, fy, W * 0.04f, p)
         p.shader = null
@@ -591,6 +601,7 @@ class SceneRenderer {
     private fun drawRoad(cv: Canvas) {
         p.style = Paint.Style.FILL
         // sotto il viadotto
+        p.color = OPAQUE // l'alpha del paint moltiplica lo shader
         p.shader = LinearGradient(0f, deckBot, 0f, H,
             op(lerpC(0x3A3A48, 0x0E0E16, night)), op(lerpC(0x20202C, 0x07070C, night)), Shader.TileMode.CLAMP)
         cv.drawRect(0f, deckBot, W, H, p)
@@ -668,9 +679,11 @@ class SceneRenderer {
                 p.xfermode = Gfx.ADD
                 p.style = Paint.Style.FILL
                 // alone morbido
+                p.color = OPAQUE // l'alpha del paint moltiplica lo shader
                 p.shader = RadialGradient(hx, hy, W * 0.09f, withA(0xF5E6B8, 0.35f * lampOn), withA(0xF5E6B8, 0f), Shader.TileMode.CLAMP)
                 cv.drawCircle(hx, hy, W * 0.09f, p)
                 // cono di luce
+                p.color = OPAQUE // l'alpha del paint moltiplica lo shader
                 p.shader = LinearGradient(hx, hy, hx, roadY, withA(0xF5E6B8, 0.30f * lampOn), withA(0xF5E6B8, 0.05f * lampOn), Shader.TileMode.CLAMP)
                 path.reset()
                 path.moveTo(hx - 3f * dens, hy)

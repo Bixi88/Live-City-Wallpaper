@@ -6,6 +6,7 @@ import android.graphics.PorterDuffXfermode
 
 object Gfx {
     val ADD = PorterDuffXfermode(PorterDuff.Mode.ADD)
+    const val OPAQUE: Int = -0x1000000
 
     fun lerpC(a: Int, b: Int, t: Float): Int {
         val k = if (t < 0f) 0f else if (t > 1f) 1f else t

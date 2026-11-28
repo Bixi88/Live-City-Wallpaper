@@ -7,6 +7,7 @@ import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
+import app.cityweather.Gfx.OPAQUE
 import app.cityweather.Gfx.fmod
 import app.cityweather.Gfx.lerpC
 import app.cityweather.Gfx.shade
@@ -43,16 +44,6 @@ object Cars {
         floatArrayOf(-0.20f, -0.165f, -0.12f, -0.203f, -0.02f, -0.206f, 0.07f, -0.193f, 0.14f, -0.152f, -0.02f, -0.152f),
         -0.29f, 0.30f, 0.072f, 0.49f, -0.10f, -0.50f, -0.105f, -0.212f, -0.06f
     )
-    private val SUPER = Spec(
-        floatArrayOf(
-            -0.50f, -0.045f, -0.505f, -0.085f, -0.49f, -0.125f, -0.40f, -0.135f, -0.30f, -0.150f,
-            -0.20f, -0.172f, -0.12f, -0.188f, -0.03f, -0.195f, 0.05f, -0.192f, 0.17f, -0.135f,
-            0.30f, -0.108f, 0.43f, -0.083f, 0.495f, -0.060f, 0.50f, -0.040f, 0.495f, -0.028f,
-            -0.45f, -0.028f
-        ),
-        floatArrayOf(-0.12f, -0.148f, -0.05f, -0.184f, 0.055f, -0.182f, 0.15f, -0.138f, 0.02f, -0.143f),
-        -0.285f, 0.285f, 0.066f, 0.49f, -0.075f, -0.50f, -0.105f, -0.195f, -0.028f
-    )
     private val SUV_BODY = floatArrayOf(
         -0.472f, -0.115f, -0.476f, -0.285f, -0.468f, -0.372f, -0.452f, -0.380f, 0.115f, -0.380f,
         0.18f, -0.275f, 0.445f, -0.250f, 0.472f, -0.235f, 0.472f, -0.115f
@@ -70,7 +61,7 @@ object Cars {
         when (type) {
             0 -> suv(cv, p, path, u, body, nt, lt, dist)
             1 -> solid(cv, p, path, 1, u, COUPE, body, nt, lt, dist)
-            2 -> solid(cv, p, path, 2, u, SUPER, body, nt, lt, dist)
+            2 -> hyper(cv, p, path, u, body, nt, lt, dist)
             else -> superbike(cv, p, path, u * 0.62f, body, lt, dist)
         }
         p.style = Paint.Style.FILL
@@ -163,10 +154,12 @@ object Cars {
         cv.save()
         cv.translate((fx + 0.52f) * u, -0.07f * u)
         cv.scale(1f, 0.24f)
+        p.color = OPAQUE // l'alpha del paint moltiplica lo shader
         p.shader = RadialGradient(0f, 0f, 0.62f * u, withA(cream, 0.80f * lt), withA(cream, 0f), Shader.TileMode.CLAMP)
         cv.drawCircle(0f, 0f, 0.62f * u, p)
         cv.restore()
         // cono dei fari
+        p.color = OPAQUE // l'alpha del paint moltiplica lo shader
         p.shader = LinearGradient(
             fx * u, 0f, (fx + 1.1f) * u, 0f,
             withA(cream, 0.50f * lt), withA(cream, 0f), Shader.TileMode.CLAMP
@@ -189,11 +182,13 @@ object Cars {
             cv.drawRect(bx * u, by * u, (bx + bw) * u, (by + 0.006f) * u, p)
         }
         // alone del faro
+        p.color = OPAQUE // l'alpha del paint moltiplica lo shader
         p.shader = RadialGradient(
             fx * u, fy * u, 0.17f * u, withA(0xFFFFFF, 0.70f * lt), withA(cream, 0f), Shader.TileMode.CLAMP
         )
         cv.drawCircle(fx * u, fy * u, 0.17f * u, p)
         // alone del fanale
+        p.color = OPAQUE // l'alpha del paint moltiplica lo shader
         p.shader = RadialGradient(
             rx * u, ry * u, 0.16f * u, withA(red, 0.85f * lt), withA(red, 0f), Shader.TileMode.CLAMP
         )
@@ -202,6 +197,7 @@ object Cars {
         cv.save()
         cv.translate((rx - 0.30f) * u, -0.07f * u)
         cv.scale(1f, 0.26f)
+        p.color = OPAQUE // l'alpha del paint moltiplica lo shader
         p.shader = RadialGradient(0f, 0f, 0.65f * u, withA(red, 0.55f * lt), withA(red, 0f), Shader.TileMode.CLAMP)
         cv.drawCircle(0f, 0f, 0.65f * u, p)
         cv.restore()
@@ -237,6 +233,7 @@ object Cars {
         rrect(cv, p, u, 0.45f, -0.135f, 0.50f, -0.093f, 0.012f)
         // carrozzeria
         p.style = Paint.Style.FILL
+        p.color = OPAQUE // l'alpha del paint moltiplica lo shader
         p.shader = LinearGradient(
             0f, -0.38f * u, 0f, -0.115f * u,
             lerpC(body, 0xFFFFFF, 0.12f), shade(body, 0.62f), Shader.TileMode.CLAMP
@@ -244,6 +241,7 @@ object Cars {
         polyArr(cv, p, path, u, SUV_BODY)
         p.shader = null
         // vetri
+        p.color = OPAQUE // l'alpha del paint moltiplica lo shader
         p.shader = LinearGradient(
             0f, -0.358f * u, 0f, -0.272f * u,
             lerpC(0x7A6A9E, 0x2A2440, nt), lerpC(0x4B3D70, 0x1C1830, nt), Shader.TileMode.CLAMP
@@ -324,6 +322,7 @@ object Cars {
         rf.set(-0.47f * u, s.botY * u, 0.47f * u, -0.016f * u)
         cv.drawRect(rf, p)
         p.style = Paint.Style.FILL
+        p.color = OPAQUE // l'alpha del paint moltiplica lo shader
         p.shader = LinearGradient(
             0f, s.topY * u, 0f, s.botY * u,
             lerpC(body, 0xFFFFFF, 0.20f), shade(body, 0.70f), Shader.TileMode.CLAMP
@@ -340,13 +339,14 @@ object Cars {
         wheel(cv, p, s.rwx * u, -s.wr * u, s.wr * u, dist / (s.wr * u), rim, 10)
         wheel(cv, p, s.fwx * u, -s.wr * u, s.wr * u, dist / (s.wr * u), rim, 10)
         p.style = Paint.Style.FILL
+        p.color = OPAQUE // l'alpha del paint moltiplica lo shader
         p.shader = LinearGradient(
             0f, s.topY * u, 0f, (s.topY + 0.13f) * u,
             lerpC(0xB7CFE8, 0x2B3552, nt), lerpC(0x5A708F, 0x10162A, nt), Shader.TileMode.CLAMP
         )
         polyArr(cv, p, path, u, s.glass)
         p.shader = null
-        if (type == 1) detailsCoupe(cv, p, path, u, body, lt) else detailsSuper(cv, p, path, u, body, lt)
+        detailsCoupe(cv, p, path, u, body, lt)
         lights(cv, p, path, u, lt, s.headX, s.headY, s.tailX, s.tailY, dist)
     }
 
@@ -367,27 +367,119 @@ object Cars {
         cv.drawRect(-0.505f * u, -0.115f * u, -0.47f * u, -0.095f * u, p)
     }
 
-    private fun detailsSuper(cv: Canvas, p: Paint, path: Path, u: Float, body: Int, lt: Float) {
-        stroke(p, 0.004f * u, withA(0xFFFFFF, 0.30f))
-        line(cv, p, u, -0.40f, -0.139f, 0.40f, -0.098f)
-        stroke(p, 0.003f * u, withA(0x000000, 0.5f))
-        line(cv, p, u, -0.015f, -0.145f, -0.045f, -0.050f)
-        line(cv, p, u, -0.40f, -0.052f, 0.40f, -0.052f)
+    // ---------- hypercar (supercar) ----------
+
+    private val HY_BODY = floatArrayOf(
+        -0.499f, -0.100f, -0.503f, -0.150f, -0.493f, -0.183f, -0.412f, -0.202f, -0.285f, -0.214f,
+        -0.159f, -0.231f, -0.062f, -0.241f, 0.054f, -0.241f, 0.151f, -0.214f, 0.239f, -0.172f,
+        0.300f, -0.162f, 0.346f, -0.148f, 0.447f, -0.112f, 0.500f, -0.090f, 0.508f, -0.060f,
+        0.505f, -0.033f, 0.229f, -0.039f, -0.237f, -0.039f, -0.489f, -0.045f
+    )
+    private val HY_GLASS = floatArrayOf(
+        -0.124f, -0.194f, -0.082f, -0.225f, 0.045f, -0.229f, 0.148f, -0.198f,
+        0.225f, -0.163f, 0.113f, -0.159f, -0.043f, -0.173f, -0.117f, -0.179f
+    )
+    private val HY_INTAKE = floatArrayOf(
+        -0.188f, -0.194f, -0.097f, -0.179f, -0.039f, -0.117f, -0.136f, -0.074f, -0.175f, -0.140f
+    )
+
+    /** Percorso con angoli arrotondati (curve quadratiche sui punti medi). */
+    private fun smooth(path: Path, u: Float, a: FloatArray) {
+        val n = a.size / 2
+        fun px(i: Int) = a[(i % n) * 2] * u
+        fun py(i: Int) = a[(i % n) * 2 + 1] * u
+        path.reset()
+        path.moveTo((px(n - 1) + px(0)) * 0.5f, (py(n - 1) + py(0)) * 0.5f)
+        for (i in 0 until n) {
+            path.quadTo(px(i), py(i), (px(i) + px(i + 1)) * 0.5f, (py(i) + py(i + 1)) * 0.5f)
+        }
+        path.close()
+    }
+
+    private fun hyper(cv: Canvas, p: Paint, path: Path, u: Float, body: Int, nt: Float, lt: Float, dist: Float) {
+        val wr = 0.078f
+        val rwx = -0.315f
+        val fwx = 0.290f
+        // ombra e sottoscocca
+        fill(p, withA(0x000000, 0.45f))
+        rf.set(-0.54f * u, -0.016f * u, 0.54f * u, 0.026f * u)
+        cv.drawOval(rf, p)
+        fill(p, 0xFF08080D.toInt())
+        rf.set(-0.47f * u, -0.060f * u, 0.47f * u, -0.012f * u)
+        cv.drawRect(rf, p)
+        // carrozzeria con gradiente verticale
+        smooth(path, u, HY_BODY)
+        p.style = Paint.Style.FILL
+        p.color = OPAQUE
+        p.shader = LinearGradient(
+            0f, -0.241f * u, 0f, -0.035f * u,
+            lerpC(body, 0xFFFFFF, 0.22f), shade(body, 0.55f), Shader.TileMode.CLAMP
+        )
+        cv.drawPath(path, p)
+        p.shader = null
+        // tutto il resto è ritagliato dentro la sagoma
+        cv.save()
+        cv.clipPath(path)
+        // fiancata inferiore più scura
+        fill(p, withA(0x000000, 0.30f))
+        rf.set(-0.52f * u, -0.085f * u, 0.52f * u, -0.03f * u)
+        cv.drawRect(rf, p)
+        // passaruota
+        fill(p, 0xFF08080D.toInt())
+        cv.drawCircle(rwx * u, -wr * u, wr * 1.20f * u, p)
+        cv.drawCircle(fwx * u, -wr * u, wr * 1.14f * u, p)
+        // presa d'aria laterale
+        polyArr(cv, p, path, u, HY_INTAKE)
+        fill(p, withA(lerpC(body, 0xFFFFFF, 0.5f), 0.40f))
+        poly(cv, p, path, u, -0.188f, -0.194f, -0.097f, -0.179f, -0.100f, -0.185f, -0.186f, -0.200f)
+        fill(p, lerpC(0x2A3C9E, 0x141C55, nt))
+        poly(cv, p, path, u, -0.089f, -0.134f, -0.043f, -0.124f, -0.050f, -0.105f, -0.082f, -0.112f)
+        // linee di carattere
+        stroke(p, 0.004f * u, withA(0xFFFFFF, 0.34f))
+        line(cv, p, u, -0.40f, -0.196f, -0.20f, -0.220f)
+        line(cv, p, u, -0.20f, -0.222f, 0.05f, -0.240f)
+        stroke(p, 0.003f * u, withA(0xFFFFFF, 0.20f))
+        line(cv, p, u, 0.20f, -0.108f, 0.04f, -0.108f)
+        line(cv, p, u, 0.04f, -0.108f, -0.04f, -0.117f)
+        stroke(p, 0.003f * u, withA(0x000000, 0.45f))
+        line(cv, p, u, 0.06f, -0.170f, 0.035f, -0.060f)
+        // minigonna
         fill(p, 0xFF0B0B10.toInt())
-        poly(cv, p, path, u, -0.20f, -0.112f, -0.08f, -0.132f, -0.045f, -0.100f, -0.16f, -0.078f)
-        stroke(p, 0.0025f * u, 0xFF3A3A48.toInt())
-        line(cv, p, u, -0.17f, -0.105f, -0.09f, -0.122f)
-        line(cv, p, u, -0.15f, -0.092f, -0.07f, -0.110f)
+        poly(cv, p, path, u, -0.20f, -0.056f, 0.20f, -0.056f, 0.20f, -0.039f, -0.20f, -0.039f)
+        // diffusore e splitter
+        poly(cv, p, path, u, -0.500f, -0.100f, -0.420f, -0.075f, -0.420f, -0.030f, -0.500f, -0.030f)
+        poly(cv, p, path, u, 0.440f, -0.070f, 0.510f, -0.070f, 0.510f, -0.030f, 0.380f, -0.030f)
+        fill(p, withA(0xFFFFFF, 0.30f))
+        poly(cv, p, path, u, 0.380f, -0.040f, 0.510f, -0.040f, 0.510f, -0.036f, 0.380f, -0.036f)
+        cv.restore()
+        // vetri
+        p.style = Paint.Style.FILL
+        p.color = OPAQUE
+        p.shader = LinearGradient(
+            0f, -0.229f * u, 0f, -0.159f * u,
+            lerpC(0x5A6078, 0x1E2236, nt), lerpC(0x232638, 0x0B0D18, nt), Shader.TileMode.CLAMP
+        )
+        polyArr(cv, p, path, u, HY_GLASS)
+        p.shader = null
+        stroke(p, 0.003f * u, withA(0xFFFFFF, 0.28f))
+        line(cv, p, u, -0.082f, -0.225f, 0.045f, -0.229f)
+        // specchietto
         fill(p, 0xFF0B0B10.toInt())
-        poly(cv, p, path, u, 0.45f, -0.045f, 0.505f, -0.042f, 0.505f, -0.030f, 0.40f, -0.030f)
-        p.color = shade(body, 0.7f)
-        poly(cv, p, path, u, 0.10f, -0.150f, 0.14f, -0.158f, 0.145f, -0.148f, 0.115f, -0.146f)
-        p.color = shade(body, 0.6f)
-        poly(cv, p, path, u, -0.50f, -0.125f, -0.525f, -0.140f, -0.44f, -0.142f, -0.45f, -0.130f)
-        p.color = lerpC(0xDDE8F5, 0xFFFFFF, lt)
-        poly(cv, p, path, u, 0.405f, -0.088f, 0.49f, -0.076f, 0.486f, -0.069f, 0.415f, -0.080f)
-        p.color = lerpC(0xB02840, 0xFF4A70, lt)
-        poly(cv, p, path, u, -0.50f, -0.122f, -0.455f, -0.126f, -0.50f, -0.102f)
+        poly(cv, p, path, u, 0.150f, -0.176f, 0.190f, -0.178f, 0.200f, -0.164f, 0.165f, -0.160f)
+        // ruote
+        val rim = lerpC(body, 0xFFFFFF, 0.55f)
+        wheel(cv, p, rwx * u, -wr * u, wr * u, dist / (wr * u), rim, 10)
+        wheel(cv, p, fwx * u, -wr * u, wr * u, dist / (wr * u), rim, 10)
+        // faro a LED (chevron) e fanale posteriore sottile
+        stroke(p, 0.006f * u, lerpC(0xDDE8F5, 0xFFFFFF, lt))
+        line(cv, p, u, 0.400f, -0.128f, 0.470f, -0.098f)
+        line(cv, p, u, 0.470f, -0.098f, 0.500f, -0.092f)
+        p.strokeWidth = 0.004f * u
+        line(cv, p, u, 0.430f, -0.108f, 0.495f, -0.084f)
+        stroke(p, 0.011f * u, lerpC(0xB02840, 0xFF4A70, lt))
+        line(cv, p, u, -0.492f, -0.168f, -0.440f, -0.176f)
+        p.style = Paint.Style.FILL
+        lights(cv, p, path, u, lt, 0.495f, -0.092f, -0.500f, -0.168f, dist)
     }
 
     // ---------- moto ----------
@@ -401,6 +493,7 @@ object Cars {
         wheel(cv, p, -wx * u, -rr * u, rr * u, dist / (rr * u), 0xFFC9CDD8.toInt(), 10)
         wheel(cv, p, wx * u, -rr * u, rr * u, dist / (rr * u), 0xFFC9CDD8.toInt(), 10)
         p.style = Paint.Style.FILL
+        p.color = OPAQUE // l'alpha del paint moltiplica lo shader
         p.shader = LinearGradient(0f, -0.38f * u, 0f, -0.15f * u, lerpC(body, 0xFFFFFF, 0.2f), shade(body, 0.7f), Shader.TileMode.CLAMP)
         polyArr(cv, p, path, u, floatArrayOf(-0.30f, -0.18f, -0.20f, -0.36f, 0.10f, -0.38f, 0.30f, -0.22f, 0.18f, -0.15f, -0.10f, -0.15f))
         polyArr(cv, p, path, u, floatArrayOf(-0.46f, -0.30f, -0.20f, -0.36f, -0.28f, -0.22f))
