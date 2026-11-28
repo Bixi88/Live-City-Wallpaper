@@ -16,12 +16,10 @@ class CityWallpaperService : WallpaperService() {
 
     inner class CityEngine : Engine(), SharedPreferences.OnSharedPreferenceChangeListener {
         private val renderer = SceneRenderer()
-        private val tilt = TiltSensor(this@CityWallpaperService)
         private var cfg: Config = Prefs.load(this@CityWallpaperService)
         private val handler = Handler(Looper.getMainLooper())
         private val t0 = System.nanoTime()
         private var visible = false
-        private var xOff = 0f
         private var lastTap = 0L
 
         private val frame = object : Runnable {
@@ -40,18 +38,12 @@ class CityWallpaperService : WallpaperService() {
         override fun onDestroy() {
             Prefs.sp(this@CityWallpaperService).unregisterOnSharedPreferenceChangeListener(this)
             handler.removeCallbacks(frame)
-            tilt.stop()
             super.onDestroy()
         }
 
         override fun onSharedPreferenceChanged(sp: SharedPreferences?, key: String?) {
             cfg = Prefs.load(this@CityWallpaperService)
             setTouchEventsEnabled(cfg.touch)
-            if (visible) updateTilt()
-        }
-
-        private fun updateTilt() {
-            if (cfg.tilt) tilt.start() else tilt.stop()
         }
 
         override fun onVisibilityChanged(visible: Boolean) {
@@ -59,10 +51,7 @@ class CityWallpaperService : WallpaperService() {
             handler.removeCallbacks(frame)
             if (visible) {
                 cfg = Prefs.load(this@CityWallpaperService)
-                updateTilt()
                 handler.post(frame)
-            } else {
-                tilt.stop()
             }
         }
 
@@ -74,15 +63,7 @@ class CityWallpaperService : WallpaperService() {
         override fun onSurfaceDestroyed(holder: SurfaceHolder) {
             visible = false
             handler.removeCallbacks(frame)
-            tilt.stop()
             super.onSurfaceDestroyed(holder)
-        }
-
-        override fun onOffsetsChanged(
-            xOffset: Float, yOffset: Float, xOffsetStep: Float, yOffsetStep: Float,
-            xPixelOffset: Int, yPixelOffset: Int
-        ) {
-            xOff = xOffset
         }
 
         override fun onTouchEvent(event: MotionEvent) {
@@ -111,7 +92,7 @@ class CityWallpaperService : WallpaperService() {
                 c = holder.surface.lockHardwareCanvas()
                 if (c != null) {
                     val t = (System.nanoTime() - t0) / 1_000_000_000f
-                    renderer.draw(c, c.width, c.height, t, cfg, xOff, tilt.x, tilt.y)
+                    renderer.draw(c, c.width, c.height, t, cfg)
                 }
             } catch (_: Exception) {
             } finally {

@@ -31,7 +31,9 @@ class SceneRenderer {
             intArrayOf(0x15110F, 0x3A2A20, 0x6A3A3A, 0xFFB070, 0x4A90D0, 0xFFE9B0)
         )
         private val TINT = intArrayOf(0x6A5ACD, 0x2A7F8E, 0xB07A9A, 0x9A7A50)
-        private val WIN = intArrayOf(0xFFE8A0, 0x9FF0FF, 0xFFD0E0, 0xFFC870)
+        private val WARM = intArrayOf(0xE8C890, 0x9FF0FF, 0xFFD0E0, 0xFFC870)
+        private val COOL = intArrayOf(0x7FB0D8, 0xE8C890, 0xA8B8F0, 0x9FD0F0)
+        private val BOKEH = intArrayOf(0x3A8AA0, 0xB07A3A, 0x9A4A7A)
         private const val PIF = 3.1415927f
         private const val TILE = 1.4f
     }
@@ -56,9 +58,9 @@ class SceneRenderer {
     private val pxs = FloatArray(800)
     private val pys = FloatArray(800)
     private val prs = FloatArray(800)
-    private val bkX = FloatArray(10)
-    private val bkY = FloatArray(10)
-    private val bkS = FloatArray(10)
+    private val bkX = FloatArray(12)
+    private val bkY = FloatArray(12)
+    private val bkS = FloatArray(12)
     private val rainPts = FloatArray(800 * 4)
     private val snowA = FloatArray(800 * 2)
     private val snowB = FloatArray(800 * 2)
@@ -69,16 +71,18 @@ class SceneRenderer {
     private var lastT = 0f
     private var scroll = 0f
     private var speedCur = 0f
-    private var tiltX = 0f
-    private var tiltY = 0f
+    private var windPos = 0f
 
     // stato del frame corrente
     private var W = 1f
     private var H = 1f
     private var dens = 1f
-    private var xOff = 0f
-    private var roadY = 0f
-    private var rh = 0f
+    private var roadY = 0f      // bordo alto della barriera
+    private var barH = 0f
+    private var asphY = 0f
+    private var rh = 0f         // altezza asfalto
+    private var edgeY = 0f
+    private var deckBot = 0f
     private var baseY = 0f
     private var night = 0f
     private var tw1 = 0f
@@ -96,11 +100,11 @@ class SceneRenderer {
 
     init {
         val rnd = java.util.Random(11)
-        gen(far, rnd, 0.06f, 0.11f, 0.12f, 0.34f, 0.7f)
-        gen(mid, rnd, 0.06f, 0.10f, 0.10f, 0.26f, 0.85f)
-        gen(near, rnd, 0.05f, 0.09f, 0.06f, 0.20f, 1.0f)
-        far.add(Bld(0.35f, 0.075f, 0.50f, 5))
-        far.add(Bld(1.05f, 0.07f, 0.44f, 6))
+        gen(far, rnd, 0.06f, 0.11f, 0.14f, 0.46f, 0.7f)
+        gen(mid, rnd, 0.06f, 0.10f, 0.10f, 0.38f, 0.85f)
+        gen(near, rnd, 0.05f, 0.09f, 0.06f, 0.30f, 1.0f)
+        far.add(Bld(0.35f, 0.075f, 0.52f, 5))
+        far.add(Bld(1.05f, 0.07f, 0.46f, 6))
         for (i in starX.indices) {
             starX[i] = rnd.nextFloat(); starY[i] = rnd.nextFloat(); starS[i] = rnd.nextFloat()
         }
@@ -133,9 +137,6 @@ class SceneRenderer {
         if (bursts.size > 8) bursts.removeAt(0)
     }
 
-    private fun parX(d: Float): Float = tiltX * W * 0.035f * d
-    private fun parY(d: Float): Float = tiltY * H * 0.006f * d
-
     private fun resolve(cfg: Config): Rs {
         if (cfg.live) {
             val d = WeatherRepo.data
@@ -151,12 +152,10 @@ class SceneRenderer {
         return Rs(cfg.hour, cfg.weather, cfg.intensity, false)
     }
 
-    fun draw(cv: Canvas, w: Int, h: Int, t: Float, cfg: Config, xOffset: Float, tx: Float, ty: Float) {
+    fun draw(cv: Canvas, w: Int, h: Int, t: Float, cfg: Config) {
         val dt = (t - lastT).coerceIn(0f, 0.1f)
         lastT = t
-        W = w.toFloat(); H = h.toFloat(); dens = W / 1080f; xOff = xOffset
-        tiltX = if (cfg.tilt) tx else 0f
-        tiltY = if (cfg.tilt) ty else 0f
+        W = w.toFloat(); H = h.toFloat(); dens = W / 1080f
         p.reset()
         p.isAntiAlias = true
         val r = resolve(cfg)
@@ -164,11 +163,12 @@ class SceneRenderer {
         mood = cfg.mood.coerceIn(0, 3)
         q = when (cfg.quality) { 0 -> 1f; 1 -> 0.7f; else -> 0.4f }
 
-        // velocità dell'auto = velocità dello sfondo
+        // la velocità dell'auto comanda tutto lo sfondo
         val spdMul = when (cfg.driving) { 1 -> 0.55f; 2 -> 2.0f; else -> 1f }
         val target = W * 0.30f * spdMul
         speedCur += (target - speedCur) * min(1f, dt * 3f)
         scroll += speedCur * dt
+        windPos += speedCur * 0.9f * dt
 
         val s = r.hour
         val e = sin((s - 6f) / 12f * PIF)
@@ -192,8 +192,13 @@ class SceneRenderer {
         top = lerpC(top, lerpC(gray(top), 0x000000, 0.15f), dk)
         bot = lerpC(bot, lerpC(gray(bot), 0x000000, 0.15f), dk)
 
-        roadY = H * (0.80f - 0.28f * cfg.position)
-        rh = H * 0.07f
+        // geometria del viadotto (proporzioni prese dal riferimento)
+        roadY = H * (0.665f - 0.14f * cfg.position)
+        barH = H * 0.017f
+        asphY = roadY + barH
+        rh = H * 0.063f
+        edgeY = asphY + rh
+        deckBot = edgeY + H * 0.030f
         baseY = roadY
 
         drawSky(cv)
@@ -202,15 +207,17 @@ class SceneRenderer {
         drawClouds(cv)
         drawPlane(cv)
         drawHeli(cv)
-        drawLayer(cv, far, scroll * 0.03f, layerCol(0xA7A9C6, 0x2A2B4A, 0.45f), 0, parX(0.3f), parY(0.3f), 0)
+        // tre strati di palazzi a velocità diverse: è la differenza a creare il 3D
+        drawLayer(cv, far, scroll * 0.03f, layerCol(0xA7A9C6, 0x24244A, 0.45f), 0, false, 0)
         drawHaze(cv)
-        drawLayer(cv, mid, scroll * 0.07f, layerCol(0x7F82A3, 0x1C1D38, 0.28f), if (cfg.quality == 0) 1 else 0, parX(0.6f), parY(0.6f), 100)
-        drawLayer(cv, near, scroll * 0.15f, layerCol(0x585B7C, 0x10111F, 0.12f), if (cfg.quality < 2) 2 else 0, parX(1f), parY(1f), 200)
+        drawLayer(cv, mid, scroll * 0.09f, layerCol(0x7F82A3, 0x1B1B38, 0.28f), if (cfg.quality == 0) 1 else 0, true, 100)
+        drawLayer(cv, near, scroll * 0.20f, layerCol(0x585B7C, 0x14142A, 0.12f), if (cfg.quality < 2) 2 else 0, true, 200)
+        drawRail(cv)
         drawTrain(cv)
         drawRoad(cv)
         drawLamps(cv)
-        drawCars(cv, cfg)
-        if (wx == Weather.RAIN || wx == Weather.SNOW) drawBokeh(cv)
+        drawCar(cv, cfg)
+        if (night > 0.3f || wx == Weather.RAIN || wx == Weather.SNOW) drawBokeh(cv)
         if (wx == Weather.RAIN) drawRain(cv)
         if (wx == Weather.SNOW) drawSnow(cv)
         if (r.thunder || (wx == Weather.RAIN && wi > 0.85f)) drawLightning(cv)
@@ -240,57 +247,63 @@ class SceneRenderer {
         for (i in 0 until n) {
             val tw = 0.55f + 0.45f * sin(lastT * (0.8f + starS[i]) + i)
             p.color = withA(0xFFFFFF, a * tw)
-            cv.drawCircle(starX[i] * W + parX(0.1f), starY[i] * baseY * 0.85f, (0.8f + starS[i] * 1.4f) * dens, p)
+            cv.drawCircle(starX[i] * W, starY[i] * baseY * 0.85f, (0.8f + starS[i] * 1.4f) * dens, p)
         }
     }
 
     private fun drawBodies(cv: Canvas, s: Float) {
         val pr = (s - 6f) / 12f
         if (pr > -0.04f && pr < 1.04f) {
-            val x = W * (0.12f + 0.76f * pr) - xOff * W * 0.02f + parX(0.15f)
+            val x = W * (0.12f + 0.76f * pr)
             val y = baseY * 0.9f - sin(pr.coerceIn(0f, 1f) * PIF) * baseY * 0.66f
-            val a = 1f - cover * 0.85f
+            val a = 1f - cover * 0.6f
             val col = lerpC(0xFFB070, 0xFFF4D0, tw2)
             p.shader = RadialGradient(x, y, W * 0.22f, withA(col, 0.5f * a), withA(col, 0f), Shader.TileMode.CLAMP)
             cv.drawCircle(x, y, W * 0.22f, p)
             p.shader = null
-            p.color = withA(col, a)
-            cv.drawCircle(x, y, W * 0.045f, p)
+            p.color = withA(lerpC(col, 0xC9B8B0, cover), a)
+            cv.drawCircle(x, y, W * 0.055f, p)
         }
         val mp = (fmod(s + 12f, 24f) - 6f) / 12f
         if (mp in 0f..1f) {
-            val x = W * (0.12f + 0.76f * mp) - xOff * W * 0.02f + parX(0.15f)
+            val x = W * (0.12f + 0.76f * mp)
             val y = baseY * 0.9f - sin(mp * PIF) * baseY * 0.66f
             val edge = (min(mp, 1f - mp) * 8f).coerceIn(0f, 1f)
-            val a = edge * (1f - cover * 0.9f)
-            p.shader = RadialGradient(x, y, W * 0.16f, withA(0xBFD0FF, 0.25f * a), withA(0xBFD0FF, 0f), Shader.TileMode.CLAMP)
+            val a = edge * (1f - cover * 0.5f)
+            p.shader = RadialGradient(x, y, W * 0.16f, withA(0xBFD0FF, 0.22f * a), withA(0xBFD0FF, 0f), Shader.TileMode.CLAMP)
             cv.drawCircle(x, y, W * 0.16f, p)
             p.shader = null
-            p.color = withA(0xF2EFE0, a)
-            cv.drawCircle(x, y, W * 0.04f, p)
-            p.color = withA(0xB8B5A8, 0.35f * a)
+            p.color = withA(0x9A9CB0, a)
+            cv.drawCircle(x, y, W * 0.045f, p)
+            p.color = withA(0x7C7E94, 0.35f * a)
             cv.drawCircle(x - W * 0.012f, y - W * 0.008f, W * 0.008f, p)
             cv.drawCircle(x + W * 0.01f, y + W * 0.01f, W * 0.006f, p)
         }
     }
 
+    /** Nuvole sottili e allungate, semitrasparenti, con striature. */
     private fun drawClouds(cv: Canvas) {
-        val nVis = (2 + cover * 6f + 0.5f).toInt().coerceAtMost(8)
-        val a = 0.28f + 0.6f * cover
-        var col = lerpC(bot, lerpC(0x40466A, 0xFFFFFF, light), 0.55f)
-        col = lerpC(col, 0x5A6073, cover * 0.55f)
-        col = lerpC(bot, col, a)
-        p.color = op(col)
+        val nVis = (3 + cover * 5f + 0.5f).toInt().coerceAtMost(8)
+        val a0 = 0.22f + 0.30f * cover
+        var col = lerpC(lerpC(0x3A3C60, 0xE8E0F0, light), 0x5A6073, cover * 0.5f)
+        col = lerpC(bot, col, 0.7f)
         val span = W * 1.5f
         for (i in 0 until nVis) {
-            val x = fmod(cloudX[i] * span + lastT * cloudV[i] * W * 0.012f - scroll * 0.01f - xOff * W * 0.05f + parX(0.2f), span) - W * 0.25f
-            val y = baseY * (0.10f + cloudY[i] * 0.42f)
-            val r = W * (0.05f + cloudS[i] * 0.05f)
-            cv.drawCircle(x, y, r, p)
-            cv.drawCircle(x + r * 0.9f, y - r * 0.3f, r * 0.8f, p)
-            cv.drawCircle(x - r * 0.9f, y + r * 0.05f, r * 0.7f, p)
-            cv.drawCircle(x + r * 1.7f, y + r * 0.1f, r * 0.6f, p)
-            cv.drawCircle(x - r * 1.6f, y + r * 0.2f, r * 0.55f, p)
+            val x = fmod(cloudX[i] * span + lastT * cloudV[i] * W * 0.012f - scroll * 0.01f, span) - W * 0.25f
+            val y = baseY * (0.08f + cloudY[i] * 0.40f)
+            val cw = W * (0.12f + cloudS[i] * 0.14f)
+            val ch = cw * 0.16f
+            p.color = withA(col, a0)
+            rf.set(x - cw * 0.5f, y - ch * 0.5f, x + cw * 0.5f, y + ch * 0.5f)
+            cv.drawOval(rf, p)
+            p.color = withA(col, a0 * 0.8f)
+            rf.set(x - cw * 0.3f, y - ch * 1.0f, x + cw * 0.25f, y)
+            cv.drawOval(rf, p)
+            rf.set(x + cw * 0.05f, y - ch * 0.8f, x + cw * 0.45f, y + ch * 0.1f)
+            cv.drawOval(rf, p)
+            p.color = withA(col, a0 * 0.7f)
+            cv.drawRect(x - cw * 0.55f, y + ch * 0.3f, x + cw * 0.35f, y + ch * 0.3f + 2f * dens, p)
+            cv.drawRect(x - cw * 0.2f, y + ch * 0.6f, x + cw * 0.5f, y + ch * 0.6f + 2f * dens, p)
         }
     }
 
@@ -301,10 +314,9 @@ class SceneRenderer {
         val ph = fmod(lastT + 20f, 70f)
         if (ph >= dur) return
         val s = W * 0.07f
-        val x = W * 1.1f - (ph / dur) * (W * 1.3f) + parX(0.25f)
+        val x = W * 1.1f - (ph / dur) * (W * 1.3f)
         val y = baseY * 0.20f + sin(ph * 0.3f) * H * 0.003f
         val col = lerpC(0xE6E8F2, 0x30344D, night * 0.7f)
-        // scia
         p.shader = LinearGradient(x + s * 0.5f, y, x + s * 0.5f + W * 0.35f, y,
             withA(0xFFFFFF, 0.28f * (1f - night * 0.6f)), withA(0xFFFFFF, 0f), Shader.TileMode.CLAMP)
         cv.drawRect(x + s * 0.5f, y - 1.5f * dens, x + s * 0.5f + W * 0.35f, y + 1.5f * dens, p)
@@ -333,7 +345,7 @@ class SceneRenderer {
         val ph = fmod(lastT + 45f, 90f)
         if (ph >= dur) return
         val s = W * 0.06f
-        val x = -W * 0.15f + (ph / dur) * (W * 1.3f) + parX(0.3f)
+        val x = -W * 0.15f + (ph / dur) * (W * 1.3f)
         val y = baseY * 0.40f + sin(lastT * 0.7f) * H * 0.004f
         val col = lerpC(0x3A3F55, 0x15172A, night)
         p.color = op(col)
@@ -358,13 +370,15 @@ class SceneRenderer {
             cv.drawCircle(x - s * 0.75f, y - s * 0.06f, 2.5f * dens, p)
         }
         if (night > 0.3f) {
-            p.shader = LinearGradient(x + s * 0.2f, y + s * 0.1f, x + s * 0.5f, y + s * 1.6f,
-                withA(0xFFF1C8, 0.20f * night), withA(0xFFF1C8, 0f), Shader.TileMode.CLAMP)
+            p.xfermode = Gfx.ADD
+            p.shader = LinearGradient(x + s * 0.2f, y + s * 0.1f, x + s * 0.5f, y + s * 1.8f,
+                withA(0xFFF1C8, 0.22f * night), withA(0xFFF1C8, 0f), Shader.TileMode.CLAMP)
             path.reset()
-            path.moveTo(x + s * 0.2f, y + s * 0.1f); path.lineTo(x + s * 0.15f, y + s * 1.6f)
-            path.lineTo(x + s * 0.85f, y + s * 1.6f); path.close()
+            path.moveTo(x + s * 0.2f, y + s * 0.1f); path.lineTo(x + s * 0.10f, y + s * 1.8f)
+            path.lineTo(x + s * 0.95f, y + s * 1.8f); path.close()
             cv.drawPath(path, p)
             p.shader = null
+            p.xfermode = null
         }
     }
 
@@ -377,22 +391,23 @@ class SceneRenderer {
     }
 
     private fun drawLayer(cv: Canvas, list: ArrayList<Bld>, off: Float, col: Int, winMode: Int,
-                          pX: Float, pY: Float, idBase: Int) {
+                          deco: Boolean, idBase: Int) {
         val tile = W * TILE
-        val c2 = shade(col, 0.88f)
-        val ch = H * 0.0125f
+        val c2 = shade(col, 0.86f)
+        val ch = H * 0.0145f
         val bottom = baseY + H * 0.02f
-        val winA = (0.05f + 0.90f * night + 0.25f * cover).coerceAtMost(1f)
+        val winA = (0.04f + 0.90f * night + 0.20f * cover).coerceAtMost(1f)
+        val decoA = 0.25f + 0.55f * night
         p.style = Paint.Style.FILL
         for (i in 0 until list.size) {
             val b = list[i]
             val bw = b.w * W
-            val px = fmod(b.x * W - off + pX, tile) - W * 0.15f
+            val px = fmod(b.x * W - off, tile) - W * 0.15f
             if (px > W || px + bw < 0f) continue
             val bh = b.h * H
-            val y0 = baseY - bh + pY
+            val y0 = baseY - bh
             if (b.tier >= 5) {
-                tower(cv, px + bw * 0.5f, y0, bw, bh, shade(col, 0.92f))
+                tower(cv, px + bw * 0.5f, bw, bh, shade(col, 0.92f))
                 continue
             }
             p.color = col
@@ -408,17 +423,32 @@ class SceneRenderer {
             }
             p.color = c2
             cv.drawRect(px + bw * 0.74f, y0, px + bw, bottom, p)
+            if (deco) {
+                val dd = hash(idBase + i, 7, 9) % 6
+                if (dd == 0) {
+                    p.color = withA(0x5CB0E0, decoA)
+                    cv.drawRect(px + bw * 0.12f, y0, px + bw * 0.12f + 3f * dens, y0 + bh * 0.55f, p)
+                } else if (dd == 1) {
+                    p.color = withA(0xD070B0, decoA)
+                    cv.drawRect(px + bw * 0.15f, y0 + bh * 0.08f, px + bw * 0.70f, y0 + bh * 0.08f + 2.5f * dens, p)
+                } else if (dd == 2) {
+                    p.color = withA(0x5CB0E0, decoA)
+                    cv.drawRect(px + bw * 0.55f, y0 + bh * 0.20f, px + bw * 0.95f, y0 + bh * 0.20f + 2.5f * dens, p)
+                }
+            }
             if (winMode > 0) {
-                val cols = max(2, (bw / (W * (if (winMode == 2) 0.024f else 0.034f))).toInt())
+                val cols = max(2, (bw / (W * (if (winMode == 2) 0.026f else 0.036f))).toInt())
                 val rows = (bh / ch).toInt() - 1
                 val cw = bw / cols
-                p.color = withA(WIN[mood], winA * (if (winMode == 2) 0.9f else 0.55f))
+                val a = winA * (if (winMode == 2) 0.9f else 0.55f)
                 for (rv in 1..rows) {
                     for (cc in 0 until cols) {
-                        if (hash(idBase + i, rv, cc) % 100 < 42) {
-                            val wx0 = px + cc * cw + cw * 0.25f
-                            val wy0 = y0 + rv * ch + ch * 0.2f
-                            cv.drawRect(wx0, wy0, wx0 + cw * 0.5f, wy0 + ch * 0.5f, p)
+                        val hh = hash(idBase + i, rv, cc)
+                        if (hh % 100 < 28) {
+                            p.color = withA(if ((hh shr 8) % 4 == 0) COOL[mood] else WARM[mood], a)
+                            val wx0 = px + cc * cw + cw * 0.30f
+                            val wy0 = y0 + rv * ch + ch * 0.25f
+                            cv.drawRect(wx0, wy0, wx0 + cw * 0.40f, wy0 + ch * 0.30f, p)
                         }
                     }
                 }
@@ -426,7 +456,7 @@ class SceneRenderer {
         }
     }
 
-    private fun tower(cv: Canvas, cx: Float, y0: Float, tw: Float, th: Float, col: Int) {
+    private fun tower(cv: Canvas, cx: Float, tw: Float, th: Float, col: Int) {
         val by = baseY + H * 0.02f
         p.color = col
         path.reset()
@@ -454,177 +484,234 @@ class SceneRenderer {
             p.color = withA(0xFF3B30, night * (0.5f + 0.5f * sin(lastT * 3f)))
             cv.drawCircle(cx, by - th, 4f * dens, p)
         }
-        if (y0 < 0f) return
     }
 
     private fun drawHaze(cv: Canvas) {
+        val hz = lerpC(bot, 0x5A6AD8, night * 0.35f)
         p.style = Paint.Style.FILL
         p.shader = LinearGradient(
-            0f, baseY - H * 0.25f, 0f, baseY,
-            withA(bot, 0f), withA(bot, 0.30f + 0.3f * cover), Shader.TileMode.CLAMP
+            0f, baseY - H * 0.28f, 0f, baseY,
+            withA(hz, 0f), withA(hz, 0.32f + 0.3f * cover), Shader.TileMode.CLAMP
         )
-        cv.drawRect(0f, baseY - H * 0.25f, W, baseY, p)
+        cv.drawRect(0f, baseY - H * 0.28f, W, baseY, p)
         p.shader = null
     }
 
-    private fun drawTrain(cv: Canvas) {
-        val ry = roadY - H * 0.004f + parY(1.2f)
+    // ---------- rotaia e treno ----------
+
+    private fun drawRail(cv: Canvas) {
+        val railTop = roadY - H * 0.0205f
+        val beamH = H * 0.0065f
         p.style = Paint.Style.FILL
-        p.color = withA(lerpC(0x555A75, 0x20233A, night), 0.9f)
-        cv.drawRect(0f, ry, W, ry + H * 0.003f, p)
+        // pilastri della rotaia (scorrono più lenti della strada)
+        val sp = W * 0.39f
+        val x0 = fmod(-scroll * 0.35f + W * 0.2f, sp)
+        p.color = op(lerpC(0x55546A, 0x1C1C2C, night))
+        var k = -1
+        while (k * sp + x0 < W + sp) {
+            val x = x0 + k * sp
+            cv.drawRect(x - W * 0.022f, railTop + beamH, x + W * 0.022f, railTop + beamH + H * 0.004f, p)
+            cv.drawRect(x - W * 0.009f, railTop + beamH, x + W * 0.009f, roadY, p)
+            k++
+        }
+        // trave
+        p.color = op(lerpC(0x8F8CA0, 0x3E3E52, night))
+        cv.drawRect(0f, railTop, W, railTop + beamH, p)
+        p.color = withA(0x000000, 0.25f)
+        cv.drawRect(0f, railTop + beamH, W, railTop + beamH + H * 0.003f, p)
+        // giunti
+        p.color = withA(0x000000, 0.28f)
+        val js = W * 0.09f
+        var jx = fmod(-scroll * 0.35f, js)
+        while (jx < W) {
+            cv.drawRect(jx, railTop, jx + 1.5f * dens, railTop + beamH, p)
+            jx += js
+        }
+    }
+
+    private fun drawTrain(cv: Canvas) {
+        val railTop = roadY - H * 0.0205f
         val cyc = 50f
         val dur = 14f
         val ph = fmod(lastT + 12f, cyc)
         if (ph >= dur) return
-        val len = W * 0.8f
-        val x = -len + (ph / dur) * (W + len) + parX(1.2f)
+        val carW = W * 0.195f
+        val gap = W * 0.008f
         val segs = 5
-        val sw = len / segs
-        val th = H * 0.026f
+        val len = segs * carW + (segs - 1) * gap
+        val x = -len + (ph / dur) * (W + len)
+        val th = H * 0.0197f
+        val ty = railTop - th
         for (i in 0 until segs) {
-            val sx = x + i * sw
-            p.color = op(lerpC(0xDADDE8, 0x3A3F55, night * 0.7f))
-            rf.set(sx + sw * 0.03f, ry - th, sx + sw * 0.97f, ry)
-            cv.drawRoundRect(rf, 8f * dens, 8f * dens, p)
-            p.color = op(lerpC(0x7C8AAE, 0xFFE7A0, night))
-            rf.set(sx + sw * 0.1f, ry - th * 0.78f, sx + sw * 0.9f, ry - th * 0.42f)
-            cv.drawRect(rf, p)
+            val sx = x + i * (carW + gap)
+            if (sx > W || sx + carW < 0f) continue
+            // giunto scuro tra le carrozze
+            p.color = 0xFF0C0C14.toInt()
+            cv.drawRect(sx - gap, ty + th * 0.2f, sx + 1f, railTop, p)
+            // corpo
+            p.shader = LinearGradient(0f, ty, 0f, railTop,
+                op(lerpC(0xC4CCE4, 0x8790B0, night)), op(lerpC(0x8791B2, 0x464E70, night)), Shader.TileMode.CLAMP)
+            rf.set(sx, ty, sx + carW, railTop)
+            cv.drawRoundRect(rf, th * 0.35f, th * 0.35f, p)
+            p.shader = null
+            // finestrini
+            val wwid = W * 0.028f
+            val wst = W * 0.0315f
+            val wx0 = sx + (carW - (5 * wst - (wst - wwid))) * 0.5f
+            p.color = op(lerpC(0xF2E2BC, 0xFFE7B0, night))
+            for (j in 0 until 5) {
+                rf.set(wx0 + j * wst, ty + th * 0.20f, wx0 + j * wst + wwid, ty + th * 0.20f + th * 0.37f)
+                cv.drawRoundRect(rf, 4f * dens, 4f * dens, p)
+            }
+            // fascia azzurra
+            p.color = op(lerpC(0x9AD6F5, 0x8FD0F0, night))
+            cv.drawRect(sx + carW * 0.02f, ty + th * 0.74f, sx + carW * 0.98f, ty + th * 0.80f, p)
+            // gonna scura
+            p.color = op(lerpC(0x5A607C, 0x2C3048, night))
+            cv.drawRect(sx + carW * 0.02f, ty + th * 0.84f, sx + carW * 0.98f, railTop, p)
         }
-        // faro del treno (davanti = a destra)
-        val hx = x + len
+        // fanali: bianco davanti (a destra), rosso dietro (a sinistra)
+        val fx = x + len
+        val fy = ty + th * 0.72f
         p.xfermode = Gfx.ADD
-        p.shader = RadialGradient(hx, ry - th * 0.4f, W * 0.07f, withA(0xFFF1C8, 0.55f * max(night, 0.3f)), withA(0xFFF1C8, 0f), Shader.TileMode.CLAMP)
-        cv.drawCircle(hx, ry - th * 0.4f, W * 0.07f, p)
+        p.shader = RadialGradient(fx, fy, W * 0.05f, withA(0xFFF1C8, 0.55f * max(night, 0.3f)), withA(0xFFF1C8, 0f), Shader.TileMode.CLAMP)
+        cv.drawCircle(fx, fy, W * 0.05f, p)
+        p.shader = RadialGradient(x, fy, W * 0.04f, withA(0xFF3B30, 0.55f * max(night, 0.3f)), withA(0xFF3B30, 0f), Shader.TileMode.CLAMP)
+        cv.drawCircle(x, fy, W * 0.04f, p)
         p.shader = null
         p.xfermode = null
+        p.color = 0xFFF4F8FF.toInt()
+        cv.drawCircle(fx - 2f * dens, fy, 2.5f * dens, p)
+        p.color = 0xFFFF4A4A.toInt()
+        cv.drawCircle(x + 2f * dens, fy, 2.5f * dens, p)
     }
 
     // ---------- strada sopraelevata ----------
 
     private fun drawRoad(cv: Canvas) {
-        val pY = parY(1.5f)
-        val rY = roadY + pY
         p.style = Paint.Style.FILL
-        p.shader = null
         // sotto il viadotto
-        p.shader = LinearGradient(0f, rY + rh, 0f, H,
-            op(lerpC(0x3A3A48, 0x15151F, night)), op(lerpC(0x1E1E28, 0x07070C, night)), Shader.TileMode.CLAMP)
-        cv.drawRect(0f, rY + rh, W, H, p)
+        p.shader = LinearGradient(0f, deckBot, 0f, H,
+            op(lerpC(0x3A3A48, 0x0E0E16, night)), op(lerpC(0x20202C, 0x07070C, night)), Shader.TileMode.CLAMP)
+        cv.drawRect(0f, deckBot, W, H, p)
         p.shader = null
         // pilastri
         val sp = W * 0.55f
-        val x0 = fmod(-scroll + parX(1.5f), sp)
-        p.color = op(lerpC(0x6A6A78, 0x22222E, night))
+        val x0 = fmod(-scroll + W * 0.1f, sp)
+        p.color = op(lerpC(0x5C5C6C, 0x1E1E2A, night))
         var k = -1
         while (k * sp + x0 < W + sp) {
             val x = x0 + k * sp
-            cv.drawRect(x, rY + rh + H * 0.012f, x + W * 0.035f, H, p)
+            cv.drawRect(x, deckBot, x + W * 0.05f, H, p)
             k++
         }
-        // trave del viadotto
-        p.color = op(lerpC(0x8A8A98, 0x2C2C3A, night))
-        cv.drawRect(0f, rY + rh, W, rY + rh + H * 0.012f, p)
+        // bordo e trave del viadotto
+        p.color = op(lerpC(0x7A7585, 0x2A2A38, night))
+        cv.drawRect(0f, edgeY, W, deckBot, p)
+        p.color = withA(0x000000, 0.25f)
+        cv.drawRect(0f, edgeY + H * 0.012f, W, deckBot, p)
         // asfalto
-        p.color = op(lerpC(0x4A4D5C, 0x15161F, night))
-        cv.drawRect(0f, rY, W, rY + rh, p)
-        // striscia chiara bordo corsia
-        p.color = withA(0xFFFFFF, 0.35f - 0.2f * night)
-        cv.drawRect(0f, rY + rh * 0.93f, W, rY + rh * 0.945f, p)
+        p.color = op(lerpC(0x403F4A, 0x181920, night))
+        cv.drawRect(0f, asphY, W, edgeY, p)
+        // linee chiare di bordo
+        p.color = withA(0xC8C8D8, 0.32f - 0.12f * night)
+        cv.drawRect(0f, asphY + rh * 0.06f, W, asphY + rh * 0.06f + H * 0.0025f, p)
+        cv.drawRect(0f, edgeY - rh * 0.10f, W, edgeY - rh * 0.10f + H * 0.0025f, p)
         // tratteggio che scorre
-        p.color = withA(0xFFFFFF, 0.55f - 0.3f * night)
-        val dw = W * 0.06f
-        val per = dw * 2f
-        var x = fmod(-scroll + parX(1.5f), per) - per
-        while (x < W) {
-            cv.drawRect(x, rY + rh * 0.48f, x + dw, rY + rh * 0.48f + H * 0.0025f, p)
-            x += per
+        p.color = withA(0xFFFFFF, 0.80f - 0.15f * night)
+        val dw = W * 0.072f
+        val per = W * 0.174f
+        var dx = fmod(-scroll, per) - per
+        val dy = asphY + rh * 0.52f
+        while (dx < W) {
+            rf.set(dx, dy, dx + dw, dy + H * 0.0045f)
+            cv.drawRoundRect(rf, H * 0.0022f, H * 0.0022f, p)
+            dx += per
         }
-        // pozzanghere/riflessi se piove
         if (wx == Weather.RAIN) {
             p.color = withA(0xBFD0FF, 0.10f * wi)
-            cv.drawRect(0f, rY, W, rY + rh, p)
+            cv.drawRect(0f, asphY, W, edgeY, p)
         }
-        // barriera
-        p.color = op(lerpC(0x9A9FB5, 0x2B2D40, night))
-        cv.drawRect(0f, rY - H * 0.010f, W, rY + H * 0.003f, p)
-        p.color = op(lerpC(0x7A7F95, 0x23253A, night))
-        val ps = W * 0.05f
-        var bx = fmod(-scroll + parX(1.5f), ps) - ps
+        // barriera in cemento
+        p.color = op(lerpC(0xB4A79F, 0x70655F, night))
+        cv.drawRect(0f, roadY, W, asphY, p)
+        p.color = withA(0x000000, 0.22f)
+        val bs = W * 0.12f
+        var bx = fmod(-scroll, bs) - bs
         while (bx < W) {
-            cv.drawRect(bx, rY - H * 0.010f, bx + W * 0.006f, rY + H * 0.003f, p)
-            bx += ps
+            cv.drawRect(bx, roadY, bx + 2f * dens, asphY, p)
+            bx += bs
         }
+        p.color = withA(0xFFFFFF, 0.28f + 0.2f * lightsOn)
+        cv.drawRect(0f, roadY, W, roadY + H * 0.003f, p)
+        p.color = withA(0x14141C, 0.65f)
+        cv.drawRect(0f, asphY, W, asphY + H * 0.004f, p)
         if (wx == Weather.SNOW) {
             p.color = withA(0xFFFFFF, 0.8f * wi)
-            cv.drawRect(0f, rY - H * 0.012f, W, rY - H * 0.009f, p)
+            cv.drawRect(0f, roadY - H * 0.002f, W, roadY + H * 0.004f, p)
         }
     }
 
+    /** Lampioni con braccio curvo, testa luminosa, cono di luce e alone. */
     private fun drawLamps(cv: Canvas) {
-        val pY = parY(1.5f)
-        val rY = roadY + pY
-        val sp = W * 0.5f
-        val x0 = fmod(-scroll + parX(1.5f), sp)
-        val ph = H * 0.085f
+        val sp = W * 0.53f
+        val x0 = fmod(-scroll + W * 0.04f, sp)
+        val ph = H * 0.12f
+        val ty = roadY - ph
+        val arm = W * 0.054f
         var k = -1
         while (k * sp + x0 < W + sp) {
             val lx = x0 + k * sp
-            val ty = rY - ph
-            p.style = Paint.Style.FILL
-            p.color = op(lerpC(0x6B7088, 0x1A1C2A, night))
-            cv.drawRect(lx - 2.5f * dens, ty, lx + 2.5f * dens, rY, p)
-            p.style = Paint.Style.STROKE
-            p.strokeWidth = 4f * dens
-            p.strokeCap = Paint.Cap.ROUND
-            path.reset()
-            path.moveTo(lx, ty + 6f * dens)
-            path.quadTo(lx, ty - 6f * dens, lx + W * 0.035f, ty)
-            cv.drawPath(path, p)
-            p.style = Paint.Style.FILL
-            val gx = lx + W * 0.035f
-            val gy = ty + 3f * dens
+            val hx = lx + arm
+            val hy = ty + 8f * dens
             if (lampOn > 0.05f) {
                 p.xfermode = Gfx.ADD
-                p.shader = RadialGradient(gx, gy, W * 0.09f, withA(0xFFE3A0, 0.45f * lampOn), withA(0xFFE3A0, 0f), Shader.TileMode.CLAMP)
-                cv.drawCircle(gx, gy, W * 0.09f, p)
-                p.shader = LinearGradient(gx, gy, gx, rY + rh * 0.8f, withA(0xFFE3A0, 0.20f * lampOn), withA(0xFFE3A0, 0f), Shader.TileMode.CLAMP)
+                p.style = Paint.Style.FILL
+                // alone morbido
+                p.shader = RadialGradient(hx, hy, W * 0.09f, withA(0xF5E6B8, 0.35f * lampOn), withA(0xF5E6B8, 0f), Shader.TileMode.CLAMP)
+                cv.drawCircle(hx, hy, W * 0.09f, p)
+                // cono di luce
+                p.shader = LinearGradient(hx, hy, hx, roadY, withA(0xF5E6B8, 0.30f * lampOn), withA(0xF5E6B8, 0.05f * lampOn), Shader.TileMode.CLAMP)
                 path.reset()
-                path.moveTo(gx - 3f * dens, gy); path.lineTo(gx + 3f * dens, gy)
-                path.lineTo(gx + W * 0.07f, rY + rh * 0.8f); path.lineTo(gx - W * 0.07f, rY + rh * 0.8f); path.close()
+                path.moveTo(hx - 3f * dens, hy)
+                path.lineTo(hx + 3f * dens, hy)
+                path.lineTo(hx + W * 0.082f, roadY)
+                path.lineTo(hx - W * 0.082f, roadY)
+                path.close()
                 cv.drawPath(path, p)
                 p.shader = null
                 p.xfermode = null
-                p.color = withA(0xFFF6D0, lampOn)
-                cv.drawCircle(gx, gy, 4.5f * dens, p)
-            } else {
-                p.color = 0xFFC9CCDA.toInt()
-                cv.drawCircle(gx, gy, 3.5f * dens, p)
             }
+            // palo
+            p.style = Paint.Style.FILL
+            p.color = op(lerpC(0x9A9AA8, 0x4A4B56, night))
+            cv.drawRect(lx - 3f * dens, ty + 6f * dens, lx + 3f * dens, roadY + barH * 0.3f, p)
+            // braccio curvo
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = 5f * dens
+            p.strokeCap = Paint.Cap.ROUND
+            path.reset()
+            path.moveTo(lx, ty + 14f * dens)
+            path.quadTo(lx, ty - 3f * dens, lx + arm * 0.55f, ty)
+            path.quadTo(lx + arm * 0.85f, ty - 1f * dens, hx, hy - 4f * dens)
+            cv.drawPath(path, p)
+            p.style = Paint.Style.FILL
+            // testa
+            p.color = if (lampOn > 0.05f) withA(0xFFF6D8, 0.6f + 0.4f * lampOn) else 0xFFC9CCDA.toInt()
+            rf.set(hx - 11f * dens, hy - 4f * dens, hx + 11f * dens, hy + 4f * dens)
+            cv.drawOval(rf, p)
             k++
         }
     }
 
-    // ---------- veicoli ----------
+    // ---------- veicolo ----------
 
-    private fun drawCars(cv: Canvas, cfg: Config) {
+    private fun drawCar(cv: Canvas, cfg: Config) {
         val spdFrac = (speedCur / (W * 0.30f)).coerceIn(0f, 1.6f)
-        // auto in corsia opposta (appare ogni tanto)
-        val u2 = W * 0.20f
-        val span2 = W * 4.5f
-        val pos2 = fmod(scroll * 1.6f + W * 1.0f, span2)
-        val cx2 = W + u2 * 1.2f - pos2
-        if (cx2 > -u2 * 1.3f && cx2 < W + u2 * 1.3f) {
-            cv.save()
-            cv.translate(cx2, roadY + rh * 0.52f + parY(1.5f))
-            cv.scale(-1f, 1f)
-            Cars.draw(cv, p, path, 1, u2, op(0x1A1A20), night, lightsOn, lastT, scroll * 1.6f)
-            cv.restore()
-        }
-        // auto scelta: ferma sullo schermo, comanda lo sfondo
-        val u = W * 0.36f
-        val gy = roadY + rh * 0.88f + parY(1.5f)
+        val u = W * 0.345f
+        val gy = roadY + H * 0.064f
         val bob = sin(lastT * 11f) * u * 0.0016f * spdFrac
-        val cx = W * 0.34f + parX(1.5f)
+        val cx = W * 0.31f
         val colorRgb = if (cfg.carColor in 1..9) Cars.COLORS[cfg.carColor - 1] else Cars.AUTO[cfg.car]
         cv.save()
         cv.translate(cx, gy + bob)
@@ -638,28 +725,31 @@ class SceneRenderer {
     // ---------- meteo ----------
 
     private fun drawBokeh(cv: Canvas) {
-        val a = 0.07f + 0.08f * lampOn
+        val a = 0.10f + 0.10f * max(night, lampOn)
         p.style = Paint.Style.FILL
-        p.color = withA(0xFFE3C0, a)
         for (i in bkX.indices) {
-            val x = fmod(bkX[i] * W - scroll * 0.2f * (0.5f + bkS[i]), W)
-            val y = roadY + rh + (H - roadY - rh) * (0.15f + 0.8f * bkY[i])
+            val x = fmod(bkX[i] * W - scroll * 0.3f * (0.5f + bkS[i]), W)
+            val y = deckBot + (H - deckBot) * (0.10f + 0.85f * bkY[i])
+            p.color = withA(BOKEH[i % 3], a)
             cv.drawCircle(x, y, W * (0.012f + 0.02f * bkS[i]), p)
         }
     }
 
+    /** La pioggia è inclinata in base alla velocità: più va veloce l'auto, più è obliqua. */
     private fun drawRain(cv: Canvas) {
         val n = ((80 + 520 * wi) * q).toInt().coerceAtMost(800)
         val len0 = H * 0.028f
+        val windV = speedCur * 0.9f
         var k = 0
         for (i in 0 until n) {
             val fall = H * (0.9f + 0.7f * prs[i])
             val y = fmod(pys[i] * H + lastT * fall, H + len0) - len0
-            val x = fmod(pxs[i] * W * 1.3f - lastT * W * 0.10f * (0.6f + prs[i]), W * 1.3f) - W * 0.15f
+            val x = fmod(pxs[i] * W * 1.5f - windPos * (0.7f + 0.5f * prs[i]), W * 1.5f) - W * 0.25f
             val len = len0 * (0.6f + prs[i] * 0.8f)
+            val slope = windV * (0.7f + 0.5f * prs[i]) / fall
             rainPts[k++] = x
             rainPts[k++] = y
-            rainPts[k++] = x + len * 0.12f
+            rainPts[k++] = x + len * slope
             rainPts[k++] = y - len
         }
         p.style = Paint.Style.STROKE
@@ -670,6 +760,7 @@ class SceneRenderer {
         p.style = Paint.Style.FILL
     }
 
+    /** I fiocchi derivano all'indietro: l'inclinazione dipende dalla velocità dell'auto. */
     private fun drawSnow(cv: Canvas) {
         val n = ((60 + 360 * wi) * q).toInt().coerceAtMost(800)
         var ka = 0
@@ -677,7 +768,8 @@ class SceneRenderer {
         for (i in 0 until n) {
             val fall = H * (0.05f + 0.06f * prs[i])
             val y = fmod(pys[i] * H + lastT * fall, H)
-            val x = pxs[i] * W + sin(lastT * 0.7f + pys[i] * 30f) * W * 0.025f
+            val sway = sin(lastT * 0.7f + pys[i] * 30f) * W * 0.02f
+            val x = fmod(pxs[i] * W * 1.5f - windPos * (0.5f + 0.5f * prs[i]) + sway, W * 1.5f) - W * 0.25f
             if (prs[i] < 0.55f) {
                 snowA[ka++] = x; snowA[ka++] = y
             } else {

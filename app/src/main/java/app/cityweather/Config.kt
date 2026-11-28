@@ -25,7 +25,6 @@ data class Config(
     val fps: Int,
     val quality: Int,
     val touch: Boolean,
-    val tilt: Boolean,
     val scene: Int
 )
 
@@ -42,14 +41,13 @@ object Prefs {
             weather = p.getInt("weather", Weather.CLEAR),
             intensity = p.getFloat("intensity", 0.6f),
             mood = p.getInt("mood", 0).coerceIn(0, 3),
-            car = p.getInt("car", 0).coerceIn(0, 5),
+            car = p.getInt("car", 0).coerceIn(0, 3),
             carColor = p.getInt("carColor", 0).coerceIn(0, 9),
             driving = p.getInt("driving", 0).coerceIn(0, 2),
             position = p.getFloat("position", 0.05f),
             fps = p.getInt("fps", 30),
             quality = p.getInt("quality", 1).coerceIn(0, 2),
             touch = p.getBoolean("touch", true),
-            tilt = p.getBoolean("tilt", true),
             scene = p.getInt("scene", -1)
         )
     }

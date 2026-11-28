@@ -387,9 +387,6 @@ class MainActivity : Activity() {
         toggle(ex, "Tocco interattivo (fuochi d'artificio)", c.touch) { v ->
             put { putBoolean("touch", v) }
         }
-        toggle(ex, "Effetto 3D: inclina il telefono", c.tilt) { v ->
-            put { putBoolean("tilt", v) }
-        }
         label(ex, "Il frame rate scende da solo con 'Risparmio' e il disegno si ferma quando lo sfondo non è visibile.")
 
         scroll.post { scroll.scrollTo(0, y) }
