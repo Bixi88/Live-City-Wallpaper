@@ -253,6 +253,10 @@ class SceneRenderer {
     /** Ruota panoramica dietro ai palazzi: chiara di giorno, al neon (ciano/viola) di notte, ruota lentamente. */
     private fun drawFerris(cv: Canvas) {
         val R = W * 0.26f
+        // spessori con un minimo in pixel: nella mini anteprima (schermo piccolo) le linee sottili sparivano
+        fun sw(v: Float, minPx: Float): Float = max(v * dens, minPx)
+        p.shader = null
+        p.xfermode = null
         val cx = fmod(W * 1.22f - scroll * 0.04f, W * 2.4f) - W * 0.6f
         if (cx < -R * 1.3f || cx > W + R * 1.3f) return
         val cy = baseY - W * 0.40f
@@ -286,14 +290,14 @@ class SceneRenderer {
         }
         // struttura a "A" con traversa
         p.color = withA(legC, aD)
-        p.strokeWidth = 3.2f * dens
+        p.strokeWidth = sw(3.2f, 1.8f)
         cv.drawLine(cx, cy, cx - R * 0.55f, baseLine, p)
         cv.drawLine(cx, cy, cx + R * 0.55f, baseLine, p)
-        p.strokeWidth = 1.6f * dens
+        p.strokeWidth = sw(1.6f, 1.1f)
         cv.drawLine(cx - R * 0.37f, cy + (baseLine - cy) * 0.67f, cx + R * 0.37f, cy + (baseLine - cy) * 0.67f, p)
         // razze
         val n = 32
-        p.strokeWidth = 1.1f * dens
+        p.strokeWidth = sw(1.1f, 0.9f)
         p.color = withA(spokeC, (0.50f + 0.25f * ng) * aD / 0.78f)
         for (i in 0 until n) {
             val a = rot + i * 2f * PIF / n
@@ -301,7 +305,7 @@ class SceneRenderer {
         }
         // reticolo a spirale (si vede di notte)
         if (ng > 0.15f) {
-            p.strokeWidth = 0.9f * dens
+            p.strokeWidth = sw(0.9f, 0.8f)
             p.color = withA(spokeC, 0.45f * ng)
             for (i in 0 until n) {
                 val a = rot + i * 2f * PIF / n
@@ -311,15 +315,15 @@ class SceneRenderer {
         }
         // cerchio esterno ed interno
         p.color = withA(ringC, aD)
-        p.strokeWidth = 2.4f * dens
+        p.strokeWidth = sw(2.4f, 1.7f)
         cv.drawCircle(cx, cy, R, p)
-        p.strokeWidth = 1.3f * dens
+        p.strokeWidth = sw(1.3f, 1.1f)
         p.color = withA(ringC, aD * 0.65f)
         cv.drawCircle(cx, cy, R * 0.93f, p)
         // alone neon sul bordo
         if (ng > 0.05f) {
             p.xfermode = Gfx.ADD
-            p.strokeWidth = 7f * dens
+            p.strokeWidth = sw(7f, 3.5f)
             p.color = withA(cyan, 0.16f * ng)
             cv.drawCircle(cx, cy, R, p)
             p.xfermode = null
@@ -334,7 +338,7 @@ class SceneRenderer {
             val neon = if (i % 2 == 0) cyan else pink
             val c = lerpC(0xF4F6FA, neon, ng)
             p.color = withA(lerpC(c, gray(c), grey), (0.9f - 0.1f * cover))
-            val gw = R * 0.045f
+            val gw = max(R * 0.045f, 2.2f)
             rf.set(gx - gw, gy, gx + gw, gy + gw * 1.7f)
             cv.drawRoundRect(rf, gw * 0.5f, gw * 0.5f, p)
             if (ng > 0.15f) {
