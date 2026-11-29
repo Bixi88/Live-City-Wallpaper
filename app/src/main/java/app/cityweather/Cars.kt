@@ -235,9 +235,9 @@ object Cars {
         fx: Float, fy: Float, rx: Float, ry: Float, dist: Float, nose: Float = 0.50f
     ) {
         if (lt <= 0.02f) return
-        val cream = 0xFFEDBC
+        val cream = 0xF5DFAA
         val red = 0xFF3A55
-        val G = 1.55f              // guadagno fari: la reference è molto più luminosa (quasi saturo vicino al muso)
+        val G = 1.15f              // guadagno fari: la reference è molto più luminosa (quasi saturo vicino al muso)
         val pl = nose + 0.03f      // inizio del trapezio a terra
         val rr = pl + 1.50f        // fine (fuori schermo)
         val yTL = -0.07f           // bordo lontano a sinistra
@@ -266,7 +266,7 @@ object Cars {
         cv.drawPath(path, p)
 
         // nucleo bianco-caldo del cono: la parte più luminosa è vicino al faro
-        p.shader = LinearGradient(fx * u, 0f, (fx + 0.9f) * u, 0f, intArrayOf(withA(0xFFFFFF, 0.55f * lt), withA(0xFFF1CC, 0.22f * lt), withA(0xFFF1CC, 0f)), floatArrayOf(0f, 0.4f, 1f), Shader.TileMode.CLAMP)
+        p.shader = LinearGradient(fx * u, 0f, (fx + 0.9f) * u, 0f, intArrayOf(withA(0xFFF4DA, 0.28f * lt), withA(0xFFF1CC, 0.12f * lt), withA(0xFFF1CC, 0f)), floatArrayOf(0f, 0.4f, 1f), Shader.TileMode.CLAMP)
         path.reset()
         path.moveTo(fx * u, (fy - 0.012f) * u)
         path.lineTo((fx + 0.9f) * u, (fy + 0.010f) * u)
@@ -317,8 +317,8 @@ object Cars {
         cv.translate((pl + 0.24f) * u, 0.01f * u)
         cv.scale(1f, 0.42f)
         p.color = OPAQUE
-        p.shader = RadialGradient(0f, 0f, 0.55f * u, withA(cream, 0.50f * lt), withA(cream, 0f), Shader.TileMode.CLAMP)
-        cv.drawCircle(0f, 0f, 0.55f * u, p)
+        p.shader = RadialGradient(0f, 0f, 0.50f * u, withA(cream, 0.30f * lt), withA(cream, 0f), Shader.TileMode.CLAMP)
+        cv.drawCircle(0f, 0f, 0.50f * u, p)
         cv.restore()
         cv.restore()
 
@@ -327,13 +327,13 @@ object Cars {
         cv.translate((pl - 0.01f) * u, 0.015f * u)
         cv.scale(1f, 0.85f)
         p.color = OPAQUE
-        p.shader = RadialGradient(0f, 0f, 0.18f * u, withA(cream, 0.40f * lt), withA(cream, 0f), Shader.TileMode.CLAMP)
-        cv.drawCircle(0f, 0f, 0.18f * u, p)
+        p.shader = RadialGradient(0f, 0f, 0.16f * u, withA(cream, 0.26f * lt), withA(cream, 0f), Shader.TileMode.CLAMP)
+        cv.drawCircle(0f, 0f, 0.16f * u, p)
         cv.restore()
 
         // trattini di luce che scorrono nel fascio
         p.shader = null
-        p.color = withA(0xFFFFFF, 0.16f * lt)
+        p.color = withA(0xFFFFFF, 0.10f * lt)
         for (i in 0 until 6) {
             val ph = fmod(i * 0.173f - dist / u * 1.4f, 1f)
             val bx = pl + 0.08f + ph * 0.90f
@@ -379,18 +379,18 @@ object Cars {
         p.xfermode = Gfx.ADD
         p.color = OPAQUE
         // faro: alone molto ampio, alone medio, nucleo bianco
-        p.shader = RadialGradient(fx * u, fy * u, 0.30f * u, withA(cream, 0.30f * lt), withA(cream, 0f), Shader.TileMode.CLAMP)
-        cv.drawCircle(fx * u, fy * u, 0.30f * u, p)
-        p.shader = RadialGradient(fx * u, fy * u, 0.13f * u, withA(0xFFF2D0, 0.60f * lt), withA(0xFFF2D0, 0f), Shader.TileMode.CLAMP)
-        cv.drawCircle(fx * u, fy * u, 0.13f * u, p)
-        p.shader = RadialGradient(fx * u, fy * u, 0.045f * u, withA(0xFFFFFF, 0.95f * lt), withA(0xFFFFFF, 0f), Shader.TileMode.CLAMP)
-        cv.drawCircle(fx * u, fy * u, 0.045f * u, p)
+        p.shader = RadialGradient(fx * u, fy * u, 0.20f * u, withA(cream, 0.16f * lt), withA(cream, 0f), Shader.TileMode.CLAMP)
+        cv.drawCircle(fx * u, fy * u, 0.20f * u, p)
+        p.shader = RadialGradient(fx * u, fy * u, 0.09f * u, withA(0xFFF2D0, 0.38f * lt), withA(0xFFF2D0, 0f), Shader.TileMode.CLAMP)
+        cv.drawCircle(fx * u, fy * u, 0.09f * u, p)
+        p.shader = RadialGradient(fx * u, fy * u, 0.035f * u, withA(0xFFFFFF, 0.70f * lt), withA(0xFFFFFF, 0f), Shader.TileMode.CLAMP)
+        cv.drawCircle(fx * u, fy * u, 0.035f * u, p)
         // flare orizzontale (ellisse schiacciata) davanti al faro
         cv.save()
         cv.translate((fx + 0.05f) * u, fy * u)
         cv.scale(1f, 0.28f)
-        p.shader = RadialGradient(0f, 0f, 0.34f * u, withA(0xFFF2D0, 0.34f * lt), withA(0xFFF2D0, 0f), Shader.TileMode.CLAMP)
-        cv.drawCircle(0f, 0f, 0.34f * u, p)
+        p.shader = RadialGradient(0f, 0f, 0.30f * u, withA(0xFFF2D0, 0.10f * lt), withA(0xFFF2D0, 0f), Shader.TileMode.CLAMP)
+        cv.drawCircle(0f, 0f, 0.30f * u, p)
         cv.restore()
         // fanale: alone + nucleo
         p.shader = RadialGradient(rx * u, ry * u, 0.20f * u, withA(red, 0.55f * lt), withA(red, 0f), Shader.TileMode.CLAMP)
@@ -425,7 +425,7 @@ object Cars {
         cv.save()
         cv.scale(u, u)
         p.color = OPAQUE
-        p.shader = RadialGradient(fx, fy, 0.26f, withA(0xFFE2B0, 0.42f * lt), withA(0xFFE2B0, 0f), Shader.TileMode.CLAMP)
+        p.shader = RadialGradient(fx, fy, 0.26f, withA(0xFFE2B0, 0.34f * lt), withA(0xFFE2B0, 0f), Shader.TileMode.CLAMP)
         cv.drawPath(shape, p)
         p.shader = RadialGradient(rx, ry, 0.36f, withA(0xFF3C8C, 0.48f * lt), withA(0xFF3C8C, 0f), Shader.TileMode.CLAMP)
         cv.drawPath(shape, p)
