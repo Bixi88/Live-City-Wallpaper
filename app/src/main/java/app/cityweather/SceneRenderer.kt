@@ -569,6 +569,9 @@ class SceneRenderer {
         val ch = H * (if (winMode == 2) 0.0105f else 0.0125f)
         val bottom = baseY + H * 0.02f
         val winA = (0.04f + 0.90f * night + 0.20f * cover).coerceAtMost(1f)
+        // di giorno le finestre restano visibili come vetri scuri (svaniscono quando si accendono le luci)
+        val dayA = (1f - night * 1.6f).coerceIn(0f, 1f) * (if (winMode == 2) 0.55f else 0.40f)
+        val dayCol = shade(col, 0.60f)
         val decoA = 0.30f + 0.65f * night
         val tt = (lastT * 0.2f).toInt()
         p.style = Paint.Style.FILL
@@ -677,6 +680,12 @@ class SceneRenderer {
                 for (rv in 1..rows) {
                     for (cc in 0 until cols) {
                         val hh = hash(idBase + i, rv, cc)
+                        if (dayA > 0.02f && hh % 100 < 58) {
+                            p.color = withA(dayCol, dayA)
+                            val dx0 = px + cc * cw + cw * 0.34f
+                            val dy0 = y0 + rv * ch + ch * 0.30f
+                            cv.drawRect(dx0, dy0, dx0 + cw * 0.32f, dy0 + ch * 0.26f, p)
+                        }
                         if (hh % 100 < 26) {
                             // qualche finestra si accende/spegne lentamente
                             if ((hh shr 12) % 13 == 0 && ((tt + (hh shr 4)) % 6) < 2) continue
