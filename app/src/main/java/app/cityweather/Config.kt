@@ -31,7 +31,8 @@ data class Config(
     val quality: Int,
     val touch: Boolean,
     val scene: Int,
-    val ferris: Boolean
+    val ferris: Boolean,
+    val city: Int
 ) {
     val locKey: String get() = String.format(java.util.Locale.US, "%.2f,%.2f", lat, lon)
 }
@@ -81,7 +82,8 @@ object Prefs {
             quality = p.getInt("quality", 1).coerceIn(0, 2),
             touch = p.getBoolean("touch", true),
             scene = p.getInt("scene", -1),
-            ferris = p.getBoolean("ferris", true)
+            ferris = p.getBoolean("ferris", true),
+            city = p.getInt("cityId", 0).coerceIn(0, CityThemes.NAMES.size - 1)
         )
     }
 }
@@ -106,4 +108,9 @@ object Scenes {
             .putInt("scene", i)
             .apply()
     }
+}
+
+/** Città mostrate nello sfondo. */
+object CityThemes {
+    val NAMES = arrayOf("Dubai", "Salerno")
 }

@@ -399,6 +399,13 @@ class MainActivity : Activity() {
             put { putFloat("intensity", v / 100f); putInt("scene", -1) }
         }
 
+        val cityCard = card("Città")
+        chips(cityCard, CityThemes.NAMES.toList(), c.city) { i ->
+            put { putInt("cityId", i) }
+            render()
+        }
+        label(cityCard, if (c.city == 1) "Lungomare, mare, molo, Castello di Arechi, Duomo e Luci d'Artista" else "Grattacieli, neon e ruota panoramica")
+
         val sc = card("Scena")
         chips(sc, listOf("Personalizzata") + Scenes.NAMES.toList(), c.scene + 1) { i ->
             if (i == 0) put { putInt("scene", -1) } else Scenes.apply(this, i - 1)
