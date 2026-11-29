@@ -460,114 +460,87 @@ object Cars {
     }
 
     // ---------- GT2 (prototipo da salita, sempre rossa) ----------
-    // Sagoma tracciata dalla reference (coordinate foto in pixel -> unità u: x da 1285, y da 846, scala 2440).
+    // Sagoma e zone di tono vettorializzate dalla foto (vedi GT2Art.kt); le ruote sono disegnate a parte perché girano.
     const val GT2 = 3
     private const val GT_RED = 0xE2271F
-    private fun gx(v: Float) = (v - 1285f) / 2440f
-    private fun gy(v: Float) = (v - 846f) / 2440f
-    private fun gt(vararg v: Float): FloatArray = FloatArray(v.size) { if (it % 2 == 0) gx(v[it]) else gy(v[it]) }
-    private val GT_BODY = gt(410f, 540f,520f, 537f,525f, 400f,532f, 360f,555f, 275f,620f, 262f,760f, 245f,1000f, 225f,1250f, 212f,1420f, 213f,1465f, 225f,1745f, 398f,1850f, 408f,1950f, 440f,2100f, 468f,2170f, 498f,2228f, 545f,2222f, 575f,2178f, 585f,2165f, 745f,930f, 748f,905f, 700f,570f, 650f,412f, 640f)
-    private val GT_WING = gt(65f, 30f,455f, 35f,482f, 60f,484f, 325f,440f, 345f,352f, 348f,65f, 225f)
-    private val GT_STRUTS = gt(356f, 350f,540f, 378f,518f, 527f,392f, 497f,400f, 430f)
-    private val GT_SCOOP = gt(850f, 230f,1000f, 196f,1180f, 168f,1232f, 175f,1246f, 205f,1200f, 212f)
-    private val GT_QUARTER = gt(618f, 350f,650f, 292f,700f, 268f,1225f, 250f,1225f, 410f,700f, 405f,640f, 382f)
-    private val GT_SIDEGLASS = gt(1225f, 250f,1440f, 252f,1522f, 288f,1692f, 382f,1700f, 402f,1672f, 466f,1235f, 412f)
-    private val GT_WSHIELD = gt(1452f, 226f,1502f, 242f,1746f, 392f,1698f, 402f,1520f, 290f)
-    private val GT_BROWN = gt(1688f, 468f,1792f, 462f,1795f, 692f,1690f, 690f)
-    private val GT_SKIRT = gt(930f, 742f,1790f, 735f,1806f, 744f,1782f, 770f,940f, 772f)
-    private val GT_VALANCE = gt(392f, 497f,412f, 540f,412f, 645f,570f, 652f,566f, 700f,418f, 690f)
-    private val GT_SPLITTER = gt(2176f, 568f,2216f, 576f,2500f, 700f,2506f, 722f,2186f, 766f)
-    private val GT_POD = gt(925f, 610f,1005f, 610f,1005f, 770f,925f, 770f)
-    private val GT_PATH: Path by lazy { unitPath(GT_BODY) }
 
-    private fun wheelGT(cv: Canvas, p: Paint, x: Float, y: Float, r: Float, ang: Float, nt: Float) {
-        fill(p, lerpC(0xFF3A3B52.toInt(), 0xFF22232F.toInt(), nt))
-        cv.drawCircle(x, y, r, p)
-        fill(p, 0xFF1C1D28.toInt())
-        cv.drawCircle(x, y, r * 0.86f, p)
-        fill(p, lerpC(0xF1F1F4, 0x9C9DA6, nt) or OPAQUE)
-        cv.drawCircle(x, y, r * 0.70f, p)
-        stroke(p, r * 0.20f, 0xFF15151B.toInt())
-        val step = 6.2831855f / 5f
-        for (k in 0 until 5) {
-            val a = ang + k * step
-            cv.drawLine(x + cos(a) * r * 0.30f, y + sin(a) * r * 0.30f, x + cos(a) * r * 0.62f, y + sin(a) * r * 0.62f, p)
-        }
-        fill(p, lerpC(0xC9CBD2, 0x7A7C84, nt) or OPAQUE)
-        cv.drawCircle(x, y, r * 0.17f, p)
-        fill(p, 0xFF2A2A30.toInt())
-        cv.drawCircle(x, y, r * 0.06f, p)
+    /** Ruota della GT2: gomma slate, cerchio bianco a 5 razze nere (modello tracciato dalla foto), mozzo grigio. */
+    private fun wheelGT(cv: Canvas, p: Paint, x: Float, y: Float, rt: Float, rim: Float, ang: Float, nt: Float, u: Float) {
+        p.style = Paint.Style.FILL
+        p.shader = null
+        p.color = lerpC(0x4B505D, 0x2A2D36, nt) or OPAQUE
+        cv.drawCircle(x, y, rt, p)
+        stroke(p, rt * 0.022f, 0xFF060203.toInt())
+        cv.drawCircle(x, y, rt * 0.99f, p)
+        fill(p, lerpC(0xF2EEEA, 0x9C9A9A, nt) or OPAQUE)
+        cv.drawCircle(x, y, rim, p)
+        stroke(p, rim * 0.014f, 0xFF060203.toInt())
+        cv.drawCircle(x, y, rim * 0.985f, p)
+        cv.drawCircle(x, y, rim * 0.885f, p)
+        cv.save()
+        cv.translate(x, y)
+        cv.rotate(Math.toDegrees(ang.toDouble()).toFloat())
+        cv.scale(rim, rim)
+        fill(p, 0xFF060203.toInt())
+        cv.drawPath(GT2Art.WEDGES, p)
+        cv.restore()
+        fill(p, lerpC(0xC9C8CA, 0x7A7A80, nt) or OPAQUE)
+        cv.drawCircle(x, y, rim * 0.34f, p)
+        stroke(p, rim * 0.014f, 0xFF3A3A40.toInt())
+        cv.drawCircle(x, y, rim * 0.34f, p)
+        cv.drawCircle(x, y, rim * 0.20f, p)
+        cv.drawCircle(x, y, rim * 0.10f, p)
+        p.style = Paint.Style.FILL
     }
 
     private fun gt2(cv: Canvas, p: Paint, path: Path, u: Float, nt: Float, lt: Float, dist: Float) {
         val body = shade(GT_RED, 1f - 0.40f * nt) or OPAQUE
-        val wr = 0.0721f
-        val wy = -0.0721f
-        val rwx = -0.2270f
-        val fwx = 0.2889f
-        val fx = 0.378f
-        val fy = -0.1336f
-        val rx = -0.3553f
-        val ry = -0.1328f
-        val dark = 0xFF15151B.toInt()
+        // fari e fanali (posizioni sul muso e sulla coda della foto)
+        val fx = GT2Art.gx(2205f)
+        val fy = GT2Art.gy(520f)
+        val rx = GT2Art.gx(418f)
+        val ry = GT2Art.gy(590f)
         // luce fari e fanali (sotto la carrozzeria)
-        glow(cv, p, path, u, lt, fx, fy, rx, ry, dist)
-        groundShadow(cv, p, u, 0.60f)
-        // dietro la carrozzeria: puntoni dell'ala, fondo posteriore, presa d'aria sul tetto
-        fill(p, 0xFF17171C.toInt())
-        polyArr(cv, p, path, u, GT_STRUTS)
-        polyArr(cv, p, path, u, GT_VALANCE)
-        polyArr(cv, p, path, u, GT_SCOOP)
-        // ala posteriore
+        glow(cv, p, path, u, lt, fx, fy, rx, ry, dist, GT2Art.gx(2505f))
+        groundShadow(cv, p, u, 0.62f)
+        cv.save()
+        cv.scale(u, u)
         p.style = Paint.Style.FILL
+        // sagoma: rosso con sfumatura verticale
         p.color = OPAQUE
-        p.shader = LinearGradient(0f, -0.32f * u, 0f, -0.14f * u, lerpC(body, 0xFFFFFF, 0.10f), shade(body, 0.78f), Shader.TileMode.CLAMP)
-        polyArr(cv, p, path, u, GT_WING)
-        // carrozzeria
-        p.shader = LinearGradient(0f, -0.247f * u, 0f, -0.04f * u, lerpC(body, 0xFFFFFF, 0.12f), shade(body, 0.66f), Shader.TileMode.CLAMP)
-        polyArr(cv, p, path, u, GT_BODY)
+        p.shader = LinearGradient(0f, GT2Art.gy(210f), 0f, GT2Art.gy(750f), lerpC(body, 0xFFFFFF, 0.10f), shade(body, 0.74f), Shader.TileMode.CLAMP)
+        cv.drawPath(GT2Art.SIL, p)
         p.shader = null
-        // vetri e pannello marrone del montante
-        fill(p, 0xFF141418.toInt())
-        polyArr(cv, p, path, u, GT_QUARTER)
-        fill(p, lerpC(0x4A5A60, 0x1E2528, nt) or OPAQUE)
-        polyArr(cv, p, path, u, GT_SIDEGLASS)
-        fill(p, lerpC(0x6F8088, 0x2A3238, nt) or OPAQUE)
-        polyArr(cv, p, path, u, GT_WSHIELD)
-        fill(p, lerpC(0x86694A, 0x4A3B2A, nt) or OPAQUE)
-        polyArr(cv, p, path, u, GT_BROWN)
-        // linea di spalla
-        stroke(p, 0.004f * u, withA(0xFFFFFF, 0.18f))
-        line(cv, p, u, gx(525f), gy(400f), gx(1660f), gy(440f))
-        p.style = Paint.Style.FILL
-        lampLight(cv, p, u, GT_PATH)
-        bodyLight(cv, p, u, lt, GT_PATH, fx, fy, rx, ry)
-        // passaruota
-        fill(p, dark)
-        val fl = 0.082f
-        for (wxp in floatArrayOf(rwx, fwx)) {
-            rf.set((wxp - fl) * u, (wy - fl) * u, (wxp + fl) * u, (wy + fl) * u)
-            cv.drawArc(rf, 180f, 180f, true, p)
-            rf.set((wxp - fl) * u, wy * u, (wxp + fl) * u, -0.040f * u)
-            cv.drawRect(rf, p)
+        val cols = intArrayOf(
+            shade(body, 0.90f),                                   // rosso medio
+            shade(body, 0.72f),                                   // rosso scuro
+            shade(body, 0.44f),                                   // rosso molto scuro
+            shade(lerpC(body, 0xFFC8B4, 0.45f), 0.92f),           // montante rosato
+            lerpC(0x7E6F5D, 0x463C30, nt),                        // pannello marrone
+            lerpC(0xA2A6A7, 0x55575C, nt),                        // presa laterale grigia
+            lerpC(0x899798, 0x333C3E, nt),                        // parabrezza
+            lerpC(0x3E494A, 0x1C2325, nt),                        // finestrino
+            lerpC(0x363938, 0x1E1F20, nt),                        // grigio scuro
+            lerpC(0x1E1B1B, 0x121010, nt),                        // scuro
+            0x060203                                              // nero
+        )
+        for (i in cols.indices) {
+            p.color = cols[i] or OPAQUE
+            cv.drawPath(GT2Art.LAYERS[i], p)
         }
-        // ruote bianche a 5 razze
-        wheelGT(cv, p, rwx * u, wy * u, wr * u, dist / (wr * u), nt)
-        wheelGT(cv, p, fwx * u, wy * u, wr * u, dist / (wr * u), nt)
-        // minigonna, presa laterale grigia con i due fori, splitter anteriore
-        fill(p, dark)
-        polyArr(cv, p, path, u, GT_SKIRT)
-        polyArr(cv, p, path, u, GT_SPLITTER)
-        fill(p, lerpC(0xA6A8AA, 0x55575C, nt) or OPAQUE)
-        polyArr(cv, p, path, u, GT_POD)
-        fill(p, 0xFF111114.toInt())
-        cv.drawCircle(gx(968f) * u, gy(658f) * u, 17f / 2440f * u, p)
-        cv.drawCircle(gx(968f) * u, gy(707f) * u, 21f / 2440f * u, p)
+        cv.restore()
+        p.style = Paint.Style.FILL
+        p.shader = null
+        lampLight(cv, p, u, GT2Art.SIL)
+        bodyLight(cv, p, u, lt, GT2Art.SIL, fx, fy, rx, ry)
+        // ruote
+        wheelGT(cv, p, GT2Art.REAR_X * u, GT2Art.REAR_Y * u, GT2Art.REAR_R * u, GT2Art.REAR_RIM * u, dist / (GT2Art.REAR_R * u), nt, u)
+        wheelGT(cv, p, GT2Art.FRONT_X * u, GT2Art.FRONT_Y * u, GT2Art.FRONT_R * u, GT2Art.FRONT_RIM * u, dist / (GT2Art.FRONT_R * u), nt, u)
         // fanale e faro
         fill(p, lerpC(0xB02840, 0xFF4A70, lt) or OPAQUE)
-        rrect(cv, p, u, gx(404f), gy(505f), gx(432f), gy(540f), 0.004f)
+        rrect(cv, p, u, GT2Art.gx(410f), GT2Art.gy(566f), GT2Art.gx(440f), GT2Art.gy(614f), 0.004f)
         fill(p, lerpC(0xDCE4EE, 0xFFFFFF, lt) or OPAQUE)
-        rrect(cv, p, u, gx(2148f), gy(502f), gx(2210f), gy(538f), 0.006f)
+        rrect(cv, p, u, GT2Art.gx(2182f), GT2Art.gy(506f), GT2Art.gx(2224f), GT2Art.gy(536f), 0.006f)
         p.style = Paint.Style.FILL
         bloom(cv, p, u, lt, fx, fy, rx, ry)
     }
