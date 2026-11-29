@@ -419,10 +419,14 @@ class MainActivity : Activity() {
             put { putInt("carId", i) }
             render()
         }
-        label(car, "Colore")
-        colorDots(car, c.carColor) { i ->
-            put { putInt("carColorIdx", i) }
-            render()
+        if (c.car == Cars.GT2) {
+            label(car, "Colore: rosso (fisso)")
+        } else {
+            label(car, "Colore")
+            colorDots(car, c.carColor) { i ->
+                put { putInt("carColorIdx", i) }
+                render()
+            }
         }
         val hlLbl = label(car, "Luminosità fari (notte): ${c.headlight}%")
         slider(car, 100, c.headlight, true) { v ->
