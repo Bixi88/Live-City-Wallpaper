@@ -24,6 +24,7 @@ data class Config(
     val mood: Int,
     val car: Int,
     val carColor: Int,
+    val headlight: Int,        // 0..100: luminosità dei fari di notte (50 = standard)
     val driving: Int,
     val position: Float,
     val fps: Int,
@@ -73,6 +74,7 @@ object Prefs {
             mood = p.getInt("mood", 0).coerceIn(0, 3),
             car = carId(p),
             carColor = carColorIdx(p),
+            headlight = p.getInt("headlight", 50).coerceIn(0, 100),
             driving = p.getInt("driving", 0).coerceIn(0, 2),
             position = p.getFloat("position", 0.05f),
             fps = p.getInt("fps", 30),

@@ -242,6 +242,7 @@ class SceneRenderer {
         drawRail(cv)
         drawTrain(cv)
         drawRoad(cv)
+        drawRoadReflections(cv)
         drawLamps(cv)
         drawCar(cv, cfg)
         if (wx == Weather.RAIN) drawRain(cv)
@@ -923,6 +924,49 @@ class SceneRenderer {
         }
     }
 
+    /** Riflessi dei lampioni sull'asfalto: striscia verticale calda nella corsia, più forte e con luccichio quando piove. */
+    private fun drawRoadReflections(cv: Canvas) {
+        if (lampOn <= 0.05f) return
+        val wet = if (wx == Weather.RAIN) wi else 0f
+        val sp = W * 0.53f
+        val x0 = fmod(-scroll + W * 0.04f, sp)
+        val arm = W * 0.054f
+        val a = (0.16f + 0.30f * wet) * lampOn
+        val cy = asphY + rh * 0.58f
+        val ry = rh * 0.62f
+        val rx = W * 0.035f
+        cv.save()
+        cv.clipRect(0f, asphY, W, edgeY)
+        p.style = Paint.Style.FILL
+        p.xfermode = Gfx.ADD
+        var k = -1
+        while (k * sp + x0 < W + sp) {
+            val hx = x0 + k * sp + arm
+            cv.save()
+            cv.translate(hx, cy)
+            cv.scale(rx / ry, 1f)
+            p.color = OPAQUE
+            p.shader = RadialGradient(0f, 0f, ry, withA(0xF5E6B8, a), withA(0xF5E6B8, 0f), Shader.TileMode.CLAMP)
+            cv.drawCircle(0f, 0f, ry, p)
+            cv.restore()
+            if (wet > 0.05f) {
+                p.shader = null
+                for (j in 0 until 3) {
+                    val ph = sin(lastT * 1.3f + j * 2.1f + k) * 0.5f + 0.5f
+                    val w = rx * (0.35f + 0.5f * ph)
+                    val yy = asphY + rh * (0.25f + 0.22f * j)
+                    p.color = withA(0xFFF1D0, 0.35f * wet * lampOn * (0.4f + 0.6f * ph))
+                    rf.set(hx - w, yy, hx + w, yy + H * 0.0012f)
+                    cv.drawRect(rf, p)
+                }
+            }
+            k++
+        }
+        p.shader = null
+        p.xfermode = null
+        cv.restore()
+    }
+
     private fun drawLamps(cv: Canvas) {
         val sp = W * 0.53f
         val x0 = fmod(-scroll + W * 0.04f, sp)
@@ -1007,7 +1051,7 @@ class SceneRenderer {
         val nl = if (lampOn > 0.05f) nearLamps(cx, u) else 0
         cv.save()
         cv.translate(cx, gy + bob)
-        Cars.draw(cv, p, path, cfg.car, u, op(colorRgb), night, lightsOn, lastT, scroll, lampRelBuf, nl, lampOn)
+        Cars.draw(cv, p, path, cfg.car, u, op(colorRgb), night, lightsOn, lastT, scroll, lampRelBuf, nl, lampOn, cfg.headlight / 100f, if (wx == Weather.RAIN) wi else 0f)
         cv.restore()
         p.style = Paint.Style.FILL
         p.shader = null

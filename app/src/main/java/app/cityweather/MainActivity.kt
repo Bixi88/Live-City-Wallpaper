@@ -424,6 +424,11 @@ class MainActivity : Activity() {
             put { putInt("carColorIdx", i) }
             render()
         }
+        val hlLbl = label(car, "Luminosità fari (notte): ${c.headlight}%")
+        slider(car, 100, c.headlight, true) { v ->
+            hlLbl.text = "Luminosità fari (notte): $v%"
+            put { putInt("headlight", v) }
+        }
         label(car, "Guida")
         chips(car, listOf("Normale", "Calma", "Veloce"), c.driving) { i ->
             put { putInt("driving", i) }
