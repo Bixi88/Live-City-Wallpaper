@@ -528,6 +528,18 @@ object Cars {
             p.color = cols[i] or OPAQUE
             cv.drawPath(GT2Art.LAYERS[i], p)
         }
+        // scritte e sponsor (bianco, giallo, rosso sul bianco, blu, nero)
+        val dcols = intArrayOf(
+            lerpC(0xF4F1EE, 0x9A9A9E, nt),
+            lerpC(0xF8C640, 0x8A6E22, nt),
+            body,
+            lerpC(0x3C3C80, 0x1C1C40, nt),
+            lerpC(0x1C0A06, 0x0E0605, nt)
+        )
+        for (i in dcols.indices) {
+            p.color = dcols[i] or OPAQUE
+            cv.drawPath(GT2Art.DECALS[i], p)
+        }
         cv.restore()
         p.style = Paint.Style.FILL
         p.shader = null
