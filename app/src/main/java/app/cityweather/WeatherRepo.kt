@@ -13,23 +13,41 @@ class Live(
     val sunset: Float,
     val utcOffsetSec: Int,
     val fetchedAt: Long,
-    val cityIndex: Int
+    val key: String
 )
 
 object WeatherRepo {
     @Volatile var data: Live? = null
     @Volatile private var fetching = false
+    @Volatile private var lastTry = 0L
 
-    @Suppress("UNUSED_PARAMETER")
-    fun refreshIfNeeded(ctx: Context, cityIndex: Int) {
+    fun refreshIfNeeded(ctx: Context, cfg: Config) {
         if (fetching) return
+        if (!cfg.hasLoc && cfg.locMode != 0) return
         val d = data
         val now = System.currentTimeMillis()
-        if (d != null && d.cityIndex == cityIndex && now - d.fetchedAt < 30 * 60 * 1000L) return
+        // in modalità GPS la posizione la aggiorna il telefono; in manuale confronto il luogo scelto
+        val sameLoc = d != null && (cfg.locMode == 0 || d.key == cfg.locKey)
+        if (d != null && sameLoc && now - d.fetchedAt < 30 * 60 * 1000L) return
+        if (now - lastTry < 15_000L) return // evita richieste a raffica se manca la posizione o la rete
+        lastTry = now
         fetching = true
+        val app = ctx.applicationContext
         Thread {
             try {
-                data = fetch(cityIndex)
+                var lat = cfg.lat
+                var lon = cfg.lon
+                var ok = cfg.hasLoc
+                if (cfg.locMode == 0) {
+                    val f = Places.fromGps(app)
+                    if (f != null) {
+                        Places.save(app, f)
+                        lat = f.lat
+                        lon = f.lon
+                        ok = true
+                    }
+                }
+                if (ok) data = fetch(lat, lon)
             } catch (_: Exception) {
                 // offline: il renderer usa i valori manuali
             } finally {
@@ -38,10 +56,9 @@ object WeatherRepo {
         }.start()
     }
 
-    private fun fetch(idx: Int): Live {
-        val c = Cities.ALL[idx]
+    private fun fetch(lat: Double, lon: Double): Live {
         val url = URL(
-            "https://api.open-meteo.com/v1/forecast?latitude=${c.lat}&longitude=${c.lon}" +
+            "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
                 "&current=weather_code,precipitation,cloud_cover&daily=sunrise,sunset" +
                 "&timezone=auto&forecast_days=1"
         )
@@ -81,7 +98,8 @@ object WeatherRepo {
             Weather.CLOUDY -> (cloud / 100.0).toFloat().coerceIn(0.2f, 1f)
             else -> 0.3f
         }
-        return Live(w, intensity, code in 95..99, sr, ss, off, System.currentTimeMillis(), idx)
+        return Live(w, intensity, code in 95..99, sr, ss, off, System.currentTimeMillis(),
+            String.format(java.util.Locale.US, "%.2f,%.2f", lat, lon))
     }
 
     private fun parseHour(s: String): Float {

@@ -2,10 +2,12 @@ package app.cityweather
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.Manifest
 import android.app.WallpaperManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -13,6 +15,7 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -143,6 +146,68 @@ class MainActivity : Activity() {
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
+    private fun actionButton(parent: LinearLayout, text: String, onClick: () -> Unit) {
+        val b = TextView(this)
+        b.text = text
+        b.setTextColor(TXT)
+        b.textSize = 14f
+        b.gravity = Gravity.CENTER
+        b.background = round(CHIP, 14)
+        b.setPadding(dp(14), dp(12), dp(14), dp(12))
+        b.setOnClickListener { onClick() }
+        val lp = LinearLayout.LayoutParams(MATCH, WRAP)
+        lp.topMargin = dp(10)
+        parent.addView(b, lp)
+    }
+
+    /** Cerca un luogo per nome e lo salva come posizione. */
+    private fun searchPlace(q: String) {
+        toast("Cerco…")
+        Thread {
+            try {
+                val f = Places.search(q)
+                runOnUiThread {
+                    if (f == null) toast("Luogo non trovato") else {
+                        Places.save(this, f)
+                        toast("Impostato: ${f.name}")
+                        render()
+                    }
+                }
+            } catch (_: Exception) {
+                runOnUiThread { toast("Errore di rete, riprova") }
+            }
+        }.start()
+    }
+
+    private fun requestGps() {
+        if (!Places.hasPermission(this)) {
+            requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 7)
+        } else {
+            updateGps()
+        }
+    }
+
+    private fun updateGps() {
+        Thread {
+            val f = Places.fromGps(this)
+            runOnUiThread {
+                if (f == null) toast("Posizione non disponibile: attiva il GPS e riprova") else {
+                    Places.save(this, f)
+                    toast("Posizione: ${f.name}")
+                    render()
+                }
+            }
+        }.start()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 7) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) updateGps()
+            else toast("Permesso posizione negato: puoi scrivere il luogo a mano")
+        }
+    }
+
     private fun fmtHour(h: Float): String {
         val m = (h * 60f).toInt().coerceIn(0, 1439)
         return "%02d:%02d".format(m / 60, m % 60)
@@ -151,7 +216,7 @@ class MainActivity : Activity() {
     private fun refreshInfo() {
         val c = cfg
         info.text = if (c.live) {
-            "Live · ${Cities.ALL[c.cityIndex].name}"
+            "Live · ${if (c.hasLoc) c.locName else "nessuna posizione"}"
         } else {
             var s = "Manuale · ${fmtHour(c.hour)} · ${Weather.NAMES[c.weather]}"
             if (c.weather == Weather.RAIN || c.weather == Weather.SNOW) s += " ${(c.intensity * 100).toInt()}%"
@@ -283,31 +348,37 @@ class MainActivity : Activity() {
         val c = cfg
         val live = c.live
 
-        val a = card("Meteo live")
+        val a = card("Meteo live e posizione")
         toggle(a, "Segui giorno, notte e meteo reali", live) { v ->
             put { putBoolean("live", v) }
             render()
         }
-        label(a, "Alba, tramonto e pioggia/neve arrivano da Open-Meteo per la città scelta.")
-        val cityBtn = TextView(this)
-        cityBtn.text = "Città: ${Cities.ALL[c.cityIndex].name}  ▾"
-        cityBtn.setTextColor(TXT)
-        cityBtn.textSize = 14f
-        cityBtn.background = round(CHIP, 14)
-        cityBtn.setPadding(dp(14), dp(12), dp(14), dp(12))
-        cityBtn.setOnClickListener {
-            val names = Cities.ALL.map { it.name }.toTypedArray()
-            AlertDialog.Builder(this)
-                .setTitle("Città")
-                .setItems(names) { _, i ->
-                    put { putInt("city", i) }
-                    render()
-                }
-                .show()
+        label(a, "Alba, tramonto e pioggia/neve arrivano da Open-Meteo per la tua posizione.")
+        chips(a, listOf("Posizione (GPS)", "Scrivi il luogo"), c.locMode) { i ->
+            put { putInt("locMode", i) }
+            if (i == 0) requestGps()
+            render()
         }
-        val clp = LinearLayout.LayoutParams(MATCH, WRAP)
-        clp.topMargin = dp(10)
-        a.addView(cityBtn, clp)
+        if (c.locMode == 0) {
+            actionButton(a, "Aggiorna dalla posizione del telefono") { requestGps() }
+        } else {
+            val input = EditText(this)
+            input.hint = "Es. Roma, Napoli, Tokyo…"
+            input.setHintTextColor(SUB)
+            input.setTextColor(TXT)
+            input.textSize = 14f
+            input.isSingleLine = true
+            input.background = round(CHIP, 14)
+            input.setPadding(dp(14), dp(12), dp(14), dp(12))
+            val ilp = LinearLayout.LayoutParams(MATCH, WRAP)
+            ilp.topMargin = dp(10)
+            a.addView(input, ilp)
+            actionButton(a, "Cerca e usa questo luogo") {
+                val q = input.text.toString().trim()
+                if (q.isEmpty()) toast("Scrivi un luogo") else searchPlace(q)
+            }
+        }
+        label(a, if (c.hasLoc) "Posizione: ${c.locName}" else "Nessuna posizione impostata: uso l'ora del telefono.")
 
         val s = card("Cielo")
         if (live) label(s, "Disattiva il meteo live per regolare ora e meteo a mano.")
@@ -337,6 +408,10 @@ class MainActivity : Activity() {
         chips(sc, SceneRenderer.MOODS.toList(), c.mood) { i ->
             put { putInt("mood", i); putInt("scene", -1) }
             render()
+        }
+
+        toggle(sc, "Ruota panoramica", c.ferris) { v ->
+            put { putBoolean("ferris", v) }
         }
 
         val car = card("Auto")

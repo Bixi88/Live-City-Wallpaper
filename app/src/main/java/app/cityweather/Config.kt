@@ -13,7 +13,11 @@ object Weather {
 
 data class Config(
     val live: Boolean,
-    val cityIndex: Int,
+    val locMode: Int,          // 0 = posizione (GPS), 1 = luogo scritto a mano
+    val hasLoc: Boolean,
+    val lat: Double,
+    val lon: Double,
+    val locName: String,
     val hour: Float,
     val weather: Int,
     val intensity: Float,
@@ -25,8 +29,11 @@ data class Config(
     val fps: Int,
     val quality: Int,
     val touch: Boolean,
-    val scene: Int
-)
+    val scene: Int,
+    val ferris: Boolean
+) {
+    val locKey: String get() = String.format(java.util.Locale.US, "%.2f,%.2f", lat, lon)
+}
 
 object Prefs {
     fun sp(c: Context): SharedPreferences =
@@ -55,7 +62,11 @@ object Prefs {
         val p = sp(c)
         return Config(
             live = p.getBoolean("live", false),
-            cityIndex = p.getInt("city", 0).coerceIn(0, Cities.ALL.size - 1),
+            locMode = p.getInt("locMode", 0).coerceIn(0, 1),
+            hasLoc = p.getString("lat", null)?.toDoubleOrNull() != null && p.getString("lon", null)?.toDoubleOrNull() != null,
+            lat = p.getString("lat", null)?.toDoubleOrNull() ?: 0.0,
+            lon = p.getString("lon", null)?.toDoubleOrNull() ?: 0.0,
+            locName = p.getString("locName", "") ?: "",
             hour = p.getFloat("hour", 15.25f),
             weather = p.getInt("weather", Weather.CLEAR),
             intensity = p.getFloat("intensity", 0.6f),
@@ -67,7 +78,8 @@ object Prefs {
             fps = p.getInt("fps", 30),
             quality = p.getInt("quality", 1).coerceIn(0, 2),
             touch = p.getBoolean("touch", true),
-            scene = p.getInt("scene", -1)
+            scene = p.getInt("scene", -1),
+            ferris = p.getBoolean("ferris", true)
         )
     }
 }

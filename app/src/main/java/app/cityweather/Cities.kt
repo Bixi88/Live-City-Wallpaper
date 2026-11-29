@@ -1,53 +1,83 @@
 package app.cityweather
 
-class City(val name: String, val lat: Double, val lon: Double)
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.location.Geocoder
+import android.location.Location
+import android.location.LocationManager
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.util.Locale
 
-object Cities {
-    val ALL: List<City> = listOf(
-        City("Dubai", 25.2048, 55.2708),
-        City("Roma", 41.9028, 12.4964),
-        City("Milano", 45.4642, 9.19),
-        City("Napoli", 40.8518, 14.2681),
-        City("Torino", 45.0703, 7.6869),
-        City("Bologna", 44.4949, 11.3426),
-        City("Firenze", 43.7696, 11.2558),
-        City("Palermo", 38.1157, 13.3615),
-        City("Genova", 44.4056, 8.9463),
-        City("Venezia", 45.4408, 12.3155),
-        City("Bari", 41.1171, 16.8719),
-        City("Catania", 37.5079, 15.083),
-        City("Cagliari", 39.2238, 9.1217),
-        City("Verona", 45.4384, 10.9916),
-        City("Trieste", 45.6495, 13.7768),
-        City("Londra", 51.5074, -0.1278),
-        City("Parigi", 48.8566, 2.3522),
-        City("Berlino", 52.52, 13.405),
-        City("Madrid", 40.4168, -3.7038),
-        City("Barcellona", 41.3874, 2.1686),
-        City("Amsterdam", 52.3676, 4.9041),
-        City("Vienna", 48.2082, 16.3738),
-        City("Zurigo", 47.3769, 8.5417),
-        City("Atene", 37.9838, 23.7275),
-        City("Istanbul", 41.0082, 28.9784),
-        City("Mosca", 55.7558, 37.6173),
-        City("Il Cairo", 30.0444, 31.2357),
-        City("Johannesburg", -26.2041, 28.0473),
-        City("Mumbai", 19.076, 72.8777),
-        City("Singapore", 1.3521, 103.8198),
-        City("Bangkok", 13.7563, 100.5018),
-        City("Hong Kong", 22.3193, 114.1694),
-        City("Shanghai", 31.2304, 121.4737),
-        City("Tokyo", 35.6762, 139.6503),
-        City("Seul", 37.5665, 126.978),
-        City("Sydney", -33.8688, 151.2093),
-        City("Auckland", -36.8485, 174.7633),
-        City("New York", 40.7128, -74.006),
-        City("Los Angeles", 34.0522, -118.2437),
-        City("Chicago", 41.8781, -87.6298),
-        City("Miami", 25.7617, -80.1918),
-        City("Toronto", 43.6532, -79.3832),
-        City("Città del Messico", 19.4326, -99.1332),
-        City("San Paolo", -23.5505, -46.6333),
-        City("Buenos Aires", -34.6037, -58.3816)
-    )
+/** Posizione: dal GPS del telefono oppure cercando un luogo per nome (nessun elenco di città). */
+object Places {
+    class Found(val name: String, val lat: Double, val lon: Double)
+
+    fun hasPermission(ctx: Context): Boolean =
+        ctx.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    /** Cerca un luogo per nome con il geocoding di Open-Meteo. Da chiamare fuori dal thread UI. */
+    fun search(query: String): Found? {
+        val q = query.trim()
+        if (q.isEmpty()) return null
+        val url = URL(
+            "https://geocoding-api.open-meteo.com/v1/search?name=" +
+                URLEncoder.encode(q, "UTF-8") + "&count=1&language=it&format=json"
+        )
+        val conn = url.openConnection() as HttpURLConnection
+        conn.connectTimeout = 8000
+        conn.readTimeout = 8000
+        val text = try {
+            conn.inputStream.bufferedReader().readText()
+        } finally {
+            conn.disconnect()
+        }
+        val arr = JSONObject(text).optJSONArray("results") ?: return null
+        if (arr.length() == 0) return null
+        val r = arr.getJSONObject(0)
+        val name = r.optString("name", q)
+        val country = r.optString("country", "")
+        return Found(if (country.isNotEmpty()) "$name, $country" else name, r.getDouble("latitude"), r.getDouble("longitude"))
+    }
+
+    /** Ultima posizione nota del telefono (serve il permesso). Da chiamare fuori dal thread UI. */
+    @Suppress("DEPRECATION")
+    fun fromGps(ctx: Context): Found? {
+        if (!hasPermission(ctx)) return null
+        val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        var best: Location? = null
+        for (prov in lm.getProviders(true)) {
+            val l: Location? = try {
+                lm.getLastKnownLocation(prov)
+            } catch (_: SecurityException) {
+                null
+            }
+            if (l == null) continue
+            val b = best
+            if (b == null || l.time > b.time) best = l
+        }
+        val loc = best ?: return null
+        var name = ""
+        try {
+            val list = Geocoder(ctx, Locale.getDefault()).getFromLocation(loc.latitude, loc.longitude, 1)
+            if (!list.isNullOrEmpty()) {
+                val a = list[0]
+                name = a.locality ?: a.subAdminArea ?: a.adminArea ?: ""
+            }
+        } catch (_: Exception) {
+        }
+        if (name.isEmpty()) name = String.format(Locale.US, "%.2f, %.2f", loc.latitude, loc.longitude)
+        return Found(name, loc.latitude, loc.longitude)
+    }
+
+    fun save(ctx: Context, f: Found) {
+        Prefs.sp(ctx).edit()
+            .putString("lat", f.lat.toString())
+            .putString("lon", f.lon.toString())
+            .putString("locName", f.name)
+            .apply()
+    }
 }

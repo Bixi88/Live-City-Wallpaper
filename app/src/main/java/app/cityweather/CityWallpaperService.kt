@@ -85,7 +85,7 @@ class CityWallpaperService : WallpaperService() {
         }
 
         private fun drawFrame() {
-            if (cfg.live) WeatherRepo.refreshIfNeeded(this@CityWallpaperService, cfg.cityIndex)
+            if (cfg.live) WeatherRepo.refreshIfNeeded(this@CityWallpaperService, cfg)
             val holder = surfaceHolder
             var c: Canvas? = null
             try {

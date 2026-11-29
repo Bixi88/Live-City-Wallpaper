@@ -31,6 +31,26 @@ class SceneRenderer {
             intArrayOf(0x1D1030, 0x4A2A55, 0x7A4A8A, 0xFFB3C6, 0x8FA8E0, 0xFFDDE8),
             intArrayOf(0x15110F, 0x3A2A20, 0x6A3A3A, 0xFFB070, 0x4A90D0, 0xFFE9B0)
         )
+        // Colori del cielo per ora (alba pesca/rosa, giorno azzurro, tramonto arancione, notte viola-nera) come nella reference.
+        private val KH = floatArrayOf(0f, 3.25f, 5f, 5.75f, 6.75f, 7.25f, 8.5f, 10.5f, 12.75f, 15f, 16.25f, 17.25f, 18.5f, 19f, 20f, 20.75f, 22f, 24f)
+        private val KT = intArrayOf(
+            0x0A0B1E, 0x1F2040, 0x34305A, 0x3E3A66, 0x4A4678, 0x56568C, 0x6E80B8, 0x6FA0D8, 0x6EB0F0,
+            0x6F9ADA, 0x7A78B8, 0x7C5E9E, 0x6A4A8E, 0x5A3E80, 0x2A2050, 0x181640, 0x12122E, 0x0A0B1E
+        )
+        private val KB = intArrayOf(
+            0x151830, 0x4A3C5E, 0x9A6C88, 0xC47F8C, 0xE0A28E, 0xE6B1A0, 0xC8B8D0, 0xB4C8E8, 0xC0DDF8,
+            0xB6C4E6, 0xE0A8B8, 0xF0A070, 0xF28A50, 0xE67A5A, 0xA04A78, 0x4A2E70, 0x2A2250, 0x151830
+        )
+
+        private fun skyAt(h: Float, arr: IntArray): Int {
+            val hh = ((h % 24f) + 24f) % 24f
+            var i = 0
+            while (i < KH.size - 2 && hh >= KH[i + 1]) i++
+            val t = ((hh - KH[i]) / (KH[i + 1] - KH[i])).coerceIn(0f, 1f)
+            val sm = t * t * (3f - 2f * t)
+            return lerpC(arr[i], arr[i + 1], sm)
+        }
+
         private val TINT = intArrayOf(0x6A5ACD, 0x2A7F8E, 0xB07A9A, 0x9A7A50)
         private val WARM = intArrayOf(0xE8C890, 0x9FF0FF, 0xFFD0E0, 0xFFC870)
         private val COOL = intArrayOf(0x7FB0D8, 0xE8C890, 0xA8B8F0, 0x9FD0F0)
@@ -141,7 +161,7 @@ class SceneRenderer {
     private fun resolve(cfg: Config): Rs {
         if (cfg.live) {
             val d = WeatherRepo.data
-            if (d != null && d.cityIndex == cfg.cityIndex) {
+            if (d != null) {
                 val nowMs = System.currentTimeMillis() + d.utcOffsetSec * 1000L
                 val hr = (nowMs % 86400000L) / 3600000f
                 return Rs(WeatherRepo.solarHour(hr, d.sunrise, d.sunset), d.weather, d.intensity, d.thunder)
@@ -187,8 +207,13 @@ class SceneRenderer {
         lampOn = max(night, min(1f, cover * 0.9f))
 
         val sk = SKY[mood]
-        top = lerpC(lerpC(sk[0], sk[2], tw1), sk[4], tw2)
-        bot = lerpC(lerpC(sk[1], sk[3], tw1), sk[5], tw2)
+        val oldTop = lerpC(lerpC(sk[0], sk[2], tw1), sk[4], tw2)
+        val oldBot = lerpC(lerpC(sk[1], sk[3], tw1), sk[5], tw2)
+        val kfTop = skyAt(s, KT)
+        val kfBot = skyAt(s, KB)
+        // atmosfera "Indaco" = palette della reference; le altre la mescolano con il proprio carattere
+        top = if (mood == 0) kfTop else lerpC(kfTop, oldTop, 0.5f)
+        bot = if (mood == 0) kfBot else lerpC(kfBot, oldBot, 0.5f)
         val dk = cover * 0.65f
         top = lerpC(top, lerpC(gray(top), 0x000000, 0.15f), dk)
         bot = lerpC(bot, lerpC(gray(bot), 0x000000, 0.15f), dk)
@@ -211,6 +236,7 @@ class SceneRenderer {
         drawHeli(cv)
         drawLayer(cv, far, scroll * 0.03f, layerCol(0xA7A9C6, 0x24244A, 0.45f), 0, false, 0)
         drawHaze(cv)
+        if (cfg.ferris) drawFerris(cv)
         drawLayer(cv, mid, scroll * 0.09f, layerCol(0x7F82A3, 0x1B1B38, 0.28f), if (cfg.quality == 0) 1 else 0, true, 100)
         drawLayer(cv, near, scroll * 0.20f, layerCol(0x585B7C, 0x14142A, 0.12f), if (cfg.quality < 2) 2 else 0, true, 200)
         drawRail(cv)
@@ -222,6 +248,108 @@ class SceneRenderer {
         if (wx == Weather.SNOW) drawSnow(cv)
         if (r.thunder || (wx == Weather.RAIN && wi > 0.85f)) drawLightning(cv)
         drawBursts(cv)
+    }
+
+    /** Ruota panoramica dietro ai palazzi: chiara di giorno, al neon (ciano/viola) di notte, ruota lentamente. */
+    private fun drawFerris(cv: Canvas) {
+        val R = W * 0.26f
+        val cx = fmod(W * 1.22f - scroll * 0.04f, W * 2.4f) - W * 0.6f
+        if (cx < -R * 1.3f || cx > W + R * 1.3f) return
+        val cy = baseY - W * 0.40f
+        val ng = night.coerceIn(0f, 1f)
+        val grey = cover * 0.3f
+        fun mix(day: Int, neon: Int): Int {
+            val c = lerpC(lerpC(day, bot, 0.18f * (1f - ng)), neon, ng)
+            return lerpC(c, gray(c), grey)
+        }
+        val ringC = mix(0xEEF1F7, 0x59D4FF)
+        val spokeC = mix(0xE2E6F0, 0xC08CFF)
+        val legC = mix(0xB4BCCC, 0x3F5CB8)
+        val cyan = 0x59D4FF
+        val pink = 0xFF7AD0
+        val rot = lastT * 0.035f
+        val baseLine = baseY + H * 0.01f
+        val aD = 0.78f - 0.1f * cover
+
+        p.style = Paint.Style.STROKE
+        p.strokeCap = Paint.Cap.ROUND
+        // bagliore morbido dietro la ruota (notte)
+        if (ng > 0.05f) {
+            p.style = Paint.Style.FILL
+            p.xfermode = Gfx.ADD
+            p.color = OPAQUE
+            p.shader = RadialGradient(cx, cy, R * 1.15f, withA(cyan, 0.10f * ng), withA(cyan, 0f), Shader.TileMode.CLAMP)
+            cv.drawCircle(cx, cy, R * 1.15f, p)
+            p.shader = null
+            p.xfermode = null
+            p.style = Paint.Style.STROKE
+        }
+        // struttura a "A" con traversa
+        p.color = withA(legC, aD)
+        p.strokeWidth = 3.2f * dens
+        cv.drawLine(cx, cy, cx - R * 0.55f, baseLine, p)
+        cv.drawLine(cx, cy, cx + R * 0.55f, baseLine, p)
+        p.strokeWidth = 1.6f * dens
+        cv.drawLine(cx - R * 0.37f, cy + (baseLine - cy) * 0.67f, cx + R * 0.37f, cy + (baseLine - cy) * 0.67f, p)
+        // razze
+        val n = 32
+        p.strokeWidth = 1.1f * dens
+        p.color = withA(spokeC, (0.50f + 0.25f * ng) * aD / 0.78f)
+        for (i in 0 until n) {
+            val a = rot + i * 2f * PIF / n
+            cv.drawLine(cx, cy, cx + cos(a) * R * 0.93f, cy + sin(a) * R * 0.93f, p)
+        }
+        // reticolo a spirale (si vede di notte)
+        if (ng > 0.15f) {
+            p.strokeWidth = 0.9f * dens
+            p.color = withA(spokeC, 0.45f * ng)
+            for (i in 0 until n) {
+                val a = rot + i * 2f * PIF / n
+                val b = a + 0.42f
+                cv.drawLine(cx + cos(a) * R * 0.45f, cy + sin(a) * R * 0.45f, cx + cos(b) * R * 0.93f, cy + sin(b) * R * 0.93f, p)
+            }
+        }
+        // cerchio esterno ed interno
+        p.color = withA(ringC, aD)
+        p.strokeWidth = 2.4f * dens
+        cv.drawCircle(cx, cy, R, p)
+        p.strokeWidth = 1.3f * dens
+        p.color = withA(ringC, aD * 0.65f)
+        cv.drawCircle(cx, cy, R * 0.93f, p)
+        // alone neon sul bordo
+        if (ng > 0.05f) {
+            p.xfermode = Gfx.ADD
+            p.strokeWidth = 7f * dens
+            p.color = withA(cyan, 0.16f * ng)
+            cv.drawCircle(cx, cy, R, p)
+            p.xfermode = null
+        }
+        // cabine (restano verticali)
+        p.style = Paint.Style.FILL
+        val gn = 24
+        for (i in 0 until gn) {
+            val a = rot + i * 2f * PIF / gn
+            val gx = cx + cos(a) * R
+            val gy = cy + sin(a) * R
+            val neon = if (i % 2 == 0) cyan else pink
+            val c = lerpC(0xF4F6FA, neon, ng)
+            p.color = withA(lerpC(c, gray(c), grey), (0.9f - 0.1f * cover))
+            val gw = R * 0.045f
+            rf.set(gx - gw, gy, gx + gw, gy + gw * 1.7f)
+            cv.drawRoundRect(rf, gw * 0.5f, gw * 0.5f, p)
+            if (ng > 0.15f) {
+                p.xfermode = Gfx.ADD
+                p.color = withA(neon, 0.28f * ng)
+                cv.drawCircle(gx, gy + gw * 0.8f, gw * 2.2f, p)
+                p.xfermode = null
+            }
+        }
+        // mozzo
+        p.color = withA(mix(0xAEB6C6, 0x59D4FF), 0.95f)
+        cv.drawCircle(cx, cy, R * 0.07f, p)
+        p.color = withA(lerpC(0x5A6478, 0x0B1030, ng), 0.95f)
+        cv.drawCircle(cx, cy, R * 0.03f, p)
+        p.style = Paint.Style.FILL
     }
 
     private fun layerCol(day: Int, nightC: Int, haze: Float): Int {
@@ -237,7 +365,7 @@ class SceneRenderer {
         p.shader = LinearGradient(0f, 0f, 0f, baseY, top, bot, Shader.TileMode.CLAMP)
         cv.drawRect(0f, 0f, W, H, p)
         // dissolvenza verso il nero in alto (di notte), come nella reference
-        val fade = 0.78f * night * (1f - cover * 0.3f)
+        val fade = 0.78f * night * night * (1f - cover * 0.3f)
         if (fade > 0.01f) {
             p.shader = LinearGradient(
                 0f, 0f, 0f, baseY * 0.62f,

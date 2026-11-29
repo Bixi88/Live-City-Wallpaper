@@ -32,7 +32,7 @@ class PreviewView(ctx: Context) : View(ctx) {
 
     override fun onDraw(canvas: Canvas) {
         if (width == 0 || height == 0) return
-        if (cfg.live) WeatherRepo.refreshIfNeeded(context, cfg.cityIndex)
+        if (cfg.live) WeatherRepo.refreshIfNeeded(context, cfg)
         clip.reset()
         val r = 28f * resources.displayMetrics.density
         clip.addRoundRect(0f, 0f, width.toFloat(), height.toFloat(), r, r, Path.Direction.CW)

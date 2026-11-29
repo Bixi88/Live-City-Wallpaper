@@ -83,7 +83,7 @@ object Cars {
      * Luce dei lampioni sulla carrozzeria (effetto della reference): un alone caldo che scivola sul corpo
      * mentre il lampione passa sopra l'auto. `shape` è la sagoma in unità u (viene riempita, quindi niente clip sporche).
      */
-    private fun lampLight(cv: Canvas, p: Paint, u: Float, shape: Path) {
+    private fun lampLight(cv: Canvas, p: Paint, u: Float, shape: Path, k: Float = 1f) {
         if (lampN == 0 || lampOnV <= 0.05f) return
         val warm = 0xFFC890
         p.style = Paint.Style.FILL
@@ -91,19 +91,19 @@ object Cars {
         cv.save()
         cv.scale(u, u)
         for (i in 0 until lampN) {
-            val lx = lampRel[i]
+            val lx = lampRel[i] / k
             if (lx < -1.2f || lx > 1.2f) continue
             p.color = OPAQUE
             p.shader = RadialGradient(
                 lx, -0.40f, 0.58f,
-                withA(warm, 0.50f * lampOnV), withA(warm, 0f), Shader.TileMode.CLAMP
+                withA(warm, 0.25f * lampOnV), withA(warm, 0f), Shader.TileMode.CLAMP
             )
             cv.drawPath(shape, p)
             // riflesso più stretto e brillante sul tetto/cofano
             p.color = OPAQUE
             p.shader = RadialGradient(
                 lx, -0.34f, 0.22f,
-                withA(0xFFF0DA, 0.26f * lampOnV), withA(0xFFF0DA, 0f), Shader.TileMode.CLAMP
+                withA(0xFFF0DA, 0.13f * lampOnV), withA(0xFFF0DA, 0f), Shader.TileMode.CLAMP
             )
             cv.drawPath(shape, p)
         }
@@ -511,18 +511,23 @@ object Cars {
         cv.drawCircle(x, y, r * 0.05f, p)
     }
 
+    /** Scala della supercar rispetto alle altre auto (è più lunga: ~5 m contro ~4 m). */
+    private const val HYPER_SCALE = 1.25f
+
     private fun hyper(cv: Canvas, p: Paint, path: Path, u: Float, body: Int, nt: Float, lt: Float, dist: Float) {
+        val k = HYPER_SCALE
+        val uc = u * k          // unità dell'auto (più grande); `u` resta l'unità della strada
         val wr = 0.0628f
         val wy = -0.0636f
         val fwx = 0.2864f
         val rwx = -0.3315f
-        // luce fari e fanali (sotto la carrozzeria)
-        glow(cv, p, path, u, lt, 0.436f, -0.084f, -0.440f, -0.152f, dist, 0.50f)
+        // luce fari e fanali (sotto la carrozzeria): posizioni dell'auto scalate, geometria della strada invariata
+        glow(cv, p, path, u, lt, 0.436f * k, -0.084f * k, -0.440f * k, -0.152f * k, dist, 0.50f * k)
         // ombra a terra
-        groundShadow(cv, p, u, 0.58f)
+        groundShadow(cv, p, uc, 0.58f)
         // carrozzeria: sagoma + zone di tono tracciate dalla reference in alta definizione (si ricolorano con `body`)
         cv.save()
-        cv.scale(u, u)
+        cv.scale(uc, uc)
         fill(p, body)
         cv.drawPath(HyperArt.SIL, p)
         for (l in HyperArt.LAYERS) {
@@ -532,13 +537,13 @@ object Cars {
         cv.restore()
         p.style = Paint.Style.FILL
         p.shader = null
-        lampLight(cv, p, u, HyperArt.SIL)
-        bodyLight(cv, p, u, lt, HyperArt.SIL, 0.436f, -0.084f, -0.440f, -0.152f)
+        lampLight(cv, p, uc, HyperArt.SIL, k)
+        bodyLight(cv, p, uc, lt, HyperArt.SIL, 0.436f, -0.084f, -0.440f, -0.152f)
         // ruote
-        wheel4(cv, p, rwx * u, wy * u, wr * u, dist / (wr * u), -28f)
-        wheel4(cv, p, fwx * u, wy * u, wr * u, dist / (wr * u), 150f)
+        wheel4(cv, p, rwx * uc, wy * uc, wr * uc, dist / (wr * uc), -28f)
+        wheel4(cv, p, fwx * uc, wy * uc, wr * uc, dist / (wr * uc), 150f)
         p.style = Paint.Style.FILL
-        bloom(cv, p, u, lt, 0.436f, -0.084f, -0.440f, -0.152f)
+        bloom(cv, p, uc, lt, 0.436f, -0.084f, -0.440f, -0.152f)
     }
 
     // ---------- utilitaria (ricostruita dalla foto di riferimento, vedi HatchArt.kt) ----------
