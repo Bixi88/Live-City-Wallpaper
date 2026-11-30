@@ -2150,57 +2150,27 @@ class SceneRenderer {
         salWindows(cv, idx, sx + bw * 0.1f, bw * 0.7f, yt + bh * 0.06f, base - bh * 0.05f, col, 3, bh * 0.07f, false, true)
     }
 
-    /** Palma: fusto rastremato con anelli e chioma di foglie piene. */
+    private val PALM_COLS = intArrayOf(0x975F2D, 0x2DA14D, 0x975F2D, 0xBF8F50, 0x743D1D, 0x482310, 0x2DA14D, 0x217F42, 0x58BA55, 0x166036)
+
+    /** Palma in stile cartoon piatto (3 varianti vettorializzate dal disegno di riferimento), specchiata e con una leggera oscillazione. */
     private fun drawPalm(cv: Canvas, x: Float, h: Float, hs: Int, m: Int) {
         val byy = roadY + barH * 0.3f
-        val lean = (((hs shr 3) % 100) / 100f - 0.5f) * W * 0.025f
-        val tx = x + lean + sin(lastT * 0.8f + m) * dens * 1.5f
-        val ty = byy - h
-        val qx = x + lean * 0.2f
-        val qy = byy - h * 0.55f
-        val trunk = op(layerCol(0x7A6650, 0x1E1A1C, 0.05f))
-        val leaf = op(layerCol(0x4C8A52, 0x12281C, 0.05f))
-        val leaf2 = op(layerCol(0x356B3F, 0x0C1E14, 0.05f))
+        val hh = h * 1.65f
+        val flip = ((hs shr 5) % 2) == 0
+        val layers = PalmArt.variant(hs % PalmArt.COUNT)
         p.style = Paint.Style.FILL
         p.shader = null
         p.xfermode = null
-        path.reset()
-        path.moveTo(x - 5.5f * dens, byy)
-        path.quadTo(qx - 3.5f * dens, qy, tx - 3f * dens, ty)
-        path.lineTo(tx + 3f * dens, ty)
-        path.quadTo(qx + 3.5f * dens, qy, x + 5.5f * dens, byy)
-        path.close()
-        p.color = trunk
-        cv.drawPath(path, p)
-        // anelli del fusto
-        p.color = withA(0x000000, 0.22f)
-        for (r in 1..8) {
-            val t = r / 9f
-            val xr = (1f - t) * (1f - t) * x + 2f * t * (1f - t) * qx + t * t * tx
-            val yr = (1f - t) * (1f - t) * byy + 2f * t * (1f - t) * qy + t * t * ty
-            cv.drawRect(xr - 4f * dens, yr, xr + 4f * dens, yr + 1.3f * dens, p)
+        cv.save()
+        cv.translate(x, byy)
+        cv.rotate(sin(lastT * 0.7f + m) * 0.8f)
+        cv.scale(if (flip) -hh else hh, hh)
+        for (i in 0 until 10) {
+            val c = PALM_COLS[i]
+            p.color = op(layerCol(c, lerpC(c, 0x0C1A14, 0.82f), 0.04f))
+            cv.drawPath(layers[i], p)
         }
-        // chioma
-        val fl = H * 0.062f
-        for (j in 0 until 11) {
-            val an = PIF * (0.03f + 0.94f * j / 10f)
-            val ca = cos(an)
-            val sa = sin(an)
-            val ex = tx + ca * fl
-            val ey = ty - sa * fl * 0.55f + abs(ca) * fl * 0.45f
-            val qxl = tx + ca * fl * 0.55f
-            val qyl = ty - sa * fl * 0.85f
-            val wd = fl * 0.11f
-            path.reset()
-            path.moveTo(tx, ty)
-            path.quadTo(qxl, qyl - wd, ex, ey)
-            path.quadTo(qxl, qyl + wd * 1.4f, tx, ty)
-            p.color = if (j % 2 == 0) leaf else leaf2
-            cv.drawPath(path, p)
-        }
-        p.color = op(layerCol(0x6B4A2C, 0x1A120C, 0.05f))
-        cv.drawCircle(tx - 3f * dens, ty + 4f * dens, 3f * dens, p)
-        cv.drawCircle(tx + 3f * dens, ty + 4f * dens, 3f * dens, p)
+        cv.restore()
     }
 
     /** Albero tondo (agrumi) del centro, con le lucine di sera. */
