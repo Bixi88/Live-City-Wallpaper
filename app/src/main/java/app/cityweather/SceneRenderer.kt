@@ -206,7 +206,7 @@ class SceneRenderer {
             else -> 0f
         }
         lightsOn = max(max(night, min(1f, cover * 1.1f)), 0.12f)
-        lampOn = max(night, min(1f, cover * 0.9f))
+        lampOn = max(night, min(1f, cover * 0.9f) * (night * 3f).coerceIn(0f, 1f))
 
         val sk = SKY[mood]
         val oldTop = lerpC(lerpC(sk[0], sk[2], tw1), sk[4], tw2)
@@ -1503,19 +1503,23 @@ class SceneRenderer {
         val loop = SAL_L * f * W
         p.style = Paint.Style.FILL
         p.shader = null
-        for (i in 0 until 19) {
+        for (ii in 0 until 34) {
+            val pass = ii / 17
+            val i = ii % 17
             val h = hash(i, 31, 2)
-            val marina = i >= 11
+            val marina = i >= 9
             val a: Float
             val b: Float
             val n: Int
             val j: Int
             if (i < 6) { a = 0.01f; b = S1B - 0.01f; n = 6; j = i }
-            else if (i < 11) { a = S3A + 0.005f; b = 0.995f; n = 5; j = i - 6 }
-            else { a = MARA + 0.005f; b = MARB - 0.005f; n = 8; j = i - 11 }
+            else if (i < 9) { a = S3A + 0.005f; b = 0.995f; n = 3; j = i - 6 }
+            else { a = MARA + 0.005f; b = MARB - 0.005f; n = 8; j = i - 9 }
+            val row = j % 2
+            if (row != pass) continue
             val u = (j + 0.2f + 0.6f * ((h % 100) / 100f)) / n
             val xl = loop * (a + (b - a) * u)
-            val yf = 0.45f + 0.5f * (((h shr 7) % 100) / 100f)
+            val yf = (if (row == 0) 0.30f else 0.72f) + 0.16f * (((h shr 7) % 100) / 100f)
             val sx = fmod(xl - scroll * f + W * 1.3f, loop) - W * 1.3f
             val bl = if (marina) W * (0.040f + 0.020f * yf) else W * (0.05f + 0.045f * yf)
             if (sx > W || sx + bl < 0f) continue
