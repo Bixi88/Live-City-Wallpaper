@@ -1442,7 +1442,7 @@ class SceneRenderer {
             val h = hash(i, 23, seed + 1)
             val bw = W * (0.020f + 0.016f * ((h % 100) / 100f))
             val bh = H * (0.010f + 0.011f * (((h shr 8) % 100) / 100f))
-            val sx = fmod(x - scroll * f + W * 0.5f, loop) - W * 0.5f
+            val sx = fmod(x - scroll * f + W * 1.3f, loop) - W * 1.3f
             if (sx < W && sx + bw > 0f) {
                 val r2 = ((h shr 4) % 10) / 10f
                 path.reset()
@@ -1468,7 +1468,7 @@ class SceneRenderer {
         jetSeg(cv, y0, f, loop, 0.012f, S1B - 0.012f, 0)
         jetSeg(cv, y0, f, loop, S3A + 0.01f, 0.995f, 50)
         // faro in fondo al primo molo
-        val lx = fmod((S1B - 0.008f) * loop - scroll * f + W * 0.5f, loop) - W * 0.5f
+        val lx = fmod((S1B - 0.008f) * loop - scroll * f + W * 1.3f, loop) - W * 1.3f
         if (lx > -W * 0.1f && lx < W) {
             val lw = W * 0.014f
             val lh = H * 0.05f
@@ -1513,7 +1513,7 @@ class SceneRenderer {
             val u = (j + 0.2f + 0.6f * ((h % 100) / 100f)) / n
             val xl = loop * (a + (b - a) * u)
             val yf = 0.45f + 0.5f * (((h shr 7) % 100) / 100f)
-            val sx = fmod(xl - scroll * f + W * 0.5f, loop) - W * 0.5f
+            val sx = fmod(xl - scroll * f + W * 1.3f, loop) - W * 1.3f
             val bl = if (marina) W * (0.040f + 0.020f * yf) else W * (0.05f + 0.045f * yf)
             if (sx > W || sx + bl < 0f) continue
             val y = yHor + (baseY - yHor) * (0.25f + 0.55f * yf) + sin(lastT * 1.3f + i * 2f) * H * 0.0015f
@@ -1558,21 +1558,20 @@ class SceneRenderer {
         }
     }
 
-    /** Profilo della montagna del Castello (0 = livello dell'orizzonte). */
+    /** Profilo della montagna del Castello (0 = livello dell'orizzonte): cima piatta dove sta il castello, al centro. */
     private fun hillY(yHor: Float, t: Float): Float {
         val s = sin(t * PIF).coerceAtLeast(0f)
-        var v = powf(s, 0.85f)
-        v += 0.06f * expf(-((t - 0.55f) * 8f) * ((t - 0.55f) * 8f))
+        val v = min(powf(s, 0.85f), 0.90f)
         return yHor - H * 0.26f * v
     }
 
-    /** Montagna di Salerno con il Castello di Arechi in cima, boschi e case sui pendii. */
+    /** Montagna di Salerno con il Castello di Arechi in cima (illuminato di notte), boschi e case sui pendii. */
     private fun drawHill(cv: Canvas, yHor: Float) {
         val f = 0.10f
         val loop = SAL_L * f * W
         val a = P3A * loop
         val wd = (P3B - P3A) * loop
-        val sa = fmod(a - scroll * f + W * 0.5f, loop) - W * 0.5f
+        val sa = fmod(a - scroll * f + W * 1.3f, loop) - W * 1.3f
         if (sa > W || sa + wd < 0f) return
         val col = layerCol(0x6E8F5A, 0x14223A, 0.22f)
         p.style = Paint.Style.FILL
@@ -1591,18 +1590,18 @@ class SceneRenderer {
         cv.drawPath(path, p)
         p.shader = null
         // boschi
-        val tree = op(layerCol(0x426E3C, 0x0E1A26, 0.22f))
-        p.color = tree
+        p.color = op(layerCol(0x426E3C, 0x0E1A26, 0.22f))
         for (j in 0 until 44) {
             val h = hash(j, 43, 6)
             val t = 0.04f + 0.92f * ((h % 1000) / 1000f)
             val x = sa + wd * t
             if (x < -W * 0.05f || x > W + W * 0.05f) continue
+            if (t > 0.38f && t < 0.62f && (h shr 10) % 100 < 70) continue   // lascia libera la cima del castello
             val yt = hillY(yHor, t)
-            val y = yt + (baseY - yt) * (0.03f + 0.55f * (((h shr 10) % 100) / 100f))
+            val y = yt + (baseY - yt) * (0.05f + 0.55f * (((h shr 10) % 100) / 100f))
             cv.drawCircle(x, y, W * (0.008f + 0.007f * (((h shr 17) % 100) / 100f)), p)
         }
-        // case sparse sui pendii
+        // case sparse sui pendii (di notte con le finestre accese)
         for (j in 0 until 22) {
             val h = hash(j, 41, 6)
             val t = 0.06f + 0.88f * ((j + 0.5f) / 22f) + ((h % 100) / 100f - 0.5f) * 0.02f
@@ -1611,38 +1610,20 @@ class SceneRenderer {
             val yt = hillY(yHor, t)
             val y = yt + (baseY - yt) * (0.25f + 0.45f * (((h shr 7) % 100) / 100f))
             val hw = W * (0.012f + 0.007f * (((h shr 14) % 100) / 100f))
-            p.color = op(layerCol(SB_COLS[h % SB_COLS.size], 0x1A1E34, 0.30f))
+            p.color = op(lerpC(layerCol(SB_COLS[h % SB_COLS.size], 0x1A1E34, 0.30f), 0xFFD27A, night * 0.85f))
             cv.drawRect(x, y - hw * 0.7f, x + hw, y, p)
         }
-        // Castello di Arechi
-        val tc = 0.55f
-        val cx = sa + wd * tc
+        // Castello di Arechi, al centro della cima
+        val cx = sa + wd * 0.5f
         if (cx < -W * 0.3f || cx > W * 1.3f) return
-        val yb = hillY(yHor, tc) + H * 0.004f
-        val stone = layerCol(0xCDBB9C, 0x2A2E48, 0.18f)
+        val yb = hillY(yHor, 0.5f) + H * 0.003f
+        val stone = lerpC(layerCol(0xCDBB9C, 0x2A2E48, 0.18f), 0xF0CE78, night * 0.85f)
         val stone2 = shade(stone, 0.84f)
-        val cw = W * 0.15f
-        // rocca sotto il castello e mura che scendono lungo il pendio
+        val cw = W * 0.13f
+        // base di roccia
         p.color = op(shade(stone, 0.72f))
-        path.reset()
-        path.moveTo(cx - cw * 0.55f, yb + H * 0.004f)
-        path.lineTo(cx + cw * 0.55f, yb + H * 0.004f)
-        path.lineTo(cx + cw * 0.75f, yb + H * 0.030f)
-        path.lineTo(cx - cw * 0.75f, yb + H * 0.030f)
-        path.close()
-        cv.drawPath(path, p)
-        p.style = Paint.Style.STROKE
-        p.strokeWidth = 4f * dens
-        p.color = op(stone2)
-        path.reset()
-        var ti = tc - 0.02f
-        path.moveTo(cx - cw * 0.5f, yb)
-        while (ti > tc - 0.14f) {
-            path.lineTo(sa + wd * ti, hillY(yHor, ti) + H * 0.003f)
-            ti -= 0.02f
-        }
-        cv.drawPath(path, p)
-        p.style = Paint.Style.FILL
+        cv.drawRect(cx - cw * 0.55f, yb, cx + cw * 0.55f, yb + H * 0.014f, p)
+        // mura con i merli
         p.color = op(stone)
         cv.drawRect(cx - cw * 0.5f, yb - H * 0.018f, cx + cw * 0.5f, yb + H * 0.004f, p)
         var mx = cx - cw * 0.5f
@@ -1650,27 +1631,46 @@ class SceneRenderer {
             cv.drawRect(mx, yb - H * 0.022f, mx + 3f * dens, yb - H * 0.018f, p)
             mx += 6f * dens
         }
-        val tws = W * 0.026f
-        cv.drawRect(cx - cw * 0.5f - tws * 0.3f, yb - H * 0.032f, cx - cw * 0.5f + tws * 0.7f, yb + H * 0.004f, p)
-        cv.drawRect(cx + cw * 0.5f - tws * 0.7f, yb - H * 0.034f, cx + cw * 0.5f + tws * 0.3f, yb + H * 0.004f, p)
-        p.color = op(stone2)
-        cv.drawRect(cx - W * 0.040f, yb - H * 0.050f, cx, yb - H * 0.018f, p)
+        // torre tonda a sinistra e torre d'angolo a destra
+        val tws = W * 0.022f
+        val rtx = cx - cw * 0.5f - tws * 0.9f
+        cv.drawRect(rtx, yb - H * 0.040f, rtx + tws, yb + H * 0.004f, p)
+        rf.set(rtx, yb - H * 0.046f, rtx + tws, yb - H * 0.034f)
+        p.color = op(shade(stone, 0.78f))
+        cv.drawOval(rf, p)
         p.color = op(stone)
-        cv.drawRect(cx - W * 0.040f, yb - H * 0.050f, cx - W * 0.010f, yb - H * 0.018f, p)
-        var kx = cx - W * 0.040f
-        while (kx < cx - 3f * dens) {
+        cv.drawRect(cx + cw * 0.5f - tws * 0.7f, yb - H * 0.034f, cx + cw * 0.5f + tws * 0.3f, yb + H * 0.004f, p)
+        // mastio quadrato
+        p.color = op(stone2)
+        cv.drawRect(cx - W * 0.030f, yb - H * 0.050f, cx + W * 0.008f, yb - H * 0.018f, p)
+        p.color = op(stone)
+        cv.drawRect(cx - W * 0.030f, yb - H * 0.050f, cx - W * 0.004f, yb - H * 0.018f, p)
+        var kx = cx - W * 0.030f
+        while (kx < cx + W * 0.006f) {
             cv.drawRect(kx, yb - H * 0.054f, kx + 3f * dens, yb - H * 0.050f, p)
             kx += 6f * dens
         }
-        p.color = op(shade(stone, 0.40f))
-        cv.drawRect(cx - W * 0.028f, yb - H * 0.040f, cx - W * 0.025f, yb - H * 0.032f, p)
+        // feritoie (di notte illuminate)
+        p.color = if (night > 0.3f) withA(0xFFF2B0, 0.95f) else op(shade(stone, 0.40f))
+        cv.drawRect(cx - W * 0.018f, yb - H * 0.040f, cx - W * 0.015f, yb - H * 0.032f, p)
+        cv.drawRect(cx + W * 0.002f, yb - H * 0.040f, cx + W * 0.005f, yb - H * 0.032f, p)
         cv.drawRect(cx + cw * 0.18f, yb - H * 0.013f, cx + cw * 0.18f + 3f * dens, yb - H * 0.006f, p)
+        cv.drawRect(cx - cw * 0.25f, yb - H * 0.013f, cx - cw * 0.25f + 3f * dens, yb - H * 0.006f, p)
         if (night > 0.2f) {
+            // faro di luce e bagliore caldo: il castello è illuminato come nella foto
             p.xfermode = Gfx.ADD
             p.color = OPAQUE
-            p.shader = RadialGradient(cx, yb - H * 0.02f, W * 0.20f, withA(0xFFD890, 0.22f * night), withA(0xFFD890, 0f), Shader.TileMode.CLAMP)
+            p.shader = RadialGradient(cx, yb - H * 0.02f, W * 0.20f, withA(0xFFD890, 0.42f * night), withA(0xFFD890, 0f), Shader.TileMode.CLAMP)
             cv.drawCircle(cx, yb - H * 0.02f, W * 0.20f, p)
+            p.shader = RadialGradient(rtx, yb - H * 0.046f, W * 0.05f, withA(0xFFFFFF, 0.90f * night), withA(0xFFFFFF, 0f), Shader.TileMode.CLAMP)
+            cv.drawCircle(rtx, yb - H * 0.046f, W * 0.05f, p)
             p.shader = null
+            p.color = withA(0xFFF2B0, 0.85f * night)
+            var lx2 = cx - cw * 0.45f
+            while (lx2 < cx + cw * 0.45f) {
+                cv.drawCircle(lx2, yb - H * 0.012f, 1.6f * dens, p)
+                lx2 += cw * 0.18f
+            }
             p.xfermode = null
         }
     }
@@ -1680,7 +1680,7 @@ class SceneRenderer {
         val f = 0.12f
         val loop = SAL_L * f * W
         val r = W * 0.20f
-        val sx = fmod(0.273f * loop - scroll * f + W * 0.5f, loop) - W * 0.5f
+        val sx = fmod(0.273f * loop - scroll * f + W * 1.3f, loop) - W * 1.3f
         if (sx < -r * 1.4f || sx > W + r * 1.4f) return
         drawFerris(cv, sx, r)
     }
@@ -1695,7 +1695,7 @@ class SceneRenderer {
         val loop = SAL_L * f * W
         val a = P4A * loop
         val wd = (P4B - P4A) * loop
-        val sa = fmod(a - scroll * f + W * 0.5f, loop) - W * 0.5f
+        val sa = fmod(a - scroll * f + W * 1.3f, loop) - W * 1.3f
         if (sa > W || sa + wd < 0f) return
         val sea0 = baseY + H * 0.02f
         val rock = layerCol(0xB9A68C, 0x1C2236, 0.16f)
@@ -1745,20 +1745,44 @@ class SceneRenderer {
             cv.drawRect(x + hw * 0.18f, yb - hh * 0.72f, x + hw * 0.18f + wd2, yb - hh * 0.40f, p)
             cv.drawRect(x + hw * 0.55f, yb - hh * 0.72f, x + hw * 0.55f + wd2, yb - hh * 0.40f, p)
         }
-        // chiesa con campanile e cupola maiolicata
-        val tcx = sa + wd * 0.60f
-        if (tcx > -W * 0.1f && tcx < W + W * 0.1f) {
-            val yb = sea0 - H * coastH(0.60f) * 0.62f
-            val tw = W * 0.026f
-            p.color = op(layerCol(0xE6C98C, 0x2A2C46, 0.16f))
-            cv.drawRect(tcx, yb - H * 0.075f, tcx + tw, yb, p)
+        // chiesa con campanile e cupola maiolicata (come ad Atrani), sulla parte alta e piatta della scogliera
+        val tcx = sa + wd * 0.30f
+        if (tcx > -W * 0.2f && tcx < W + W * 0.1f) {
+            val yb = sea0 - H * coastH(0.34f) * 0.72f
+            val tw = W * 0.024f
+            // campanile
+            p.color = op(layerCol(0xD9BC82, 0x2A2C46, 0.16f))
+            cv.drawRect(tcx, yb - H * 0.080f, tcx + tw, yb, p)
+            p.color = op(layerCol(0xB9A06C, 0x2A2C46, 0.16f))
+            cv.drawRect(tcx - tw * 0.08f, yb - H * 0.082f, tcx + tw * 1.08f, yb - H * 0.078f, p)
+            p.color = op(layerCol(0x4A3A28, 0x0E1018, 0.16f))
+            rf.set(tcx + tw * 0.22f, yb - H * 0.066f, tcx + tw * 0.78f, yb - H * 0.046f)
+            cv.drawRoundRect(rf, tw * 0.28f, tw * 0.28f, p)
+            // corpo della chiesa e tetto
             p.color = op(layerCol(0xF3EFE6, 0x2A2C46, 0.16f))
-            cv.drawRect(tcx + tw, yb - H * 0.030f, tcx + tw * 3.2f, yb, p)
-            p.color = op(layerCol(0x7DC09A, 0x1C3A34, 0.16f))
-            rf.set(tcx + tw * 1.15f, yb - H * 0.050f, tcx + tw * 3.05f, yb - H * 0.020f)
-            cv.drawOval(rf, p)
+            cv.drawRect(tcx + tw, yb - H * 0.030f, tcx + tw * 3.7f, yb, p)
+            p.color = op(layerCol(0xD9733C, 0x2E1C28, 0.16f))
+            cv.drawRect(tcx + tw, yb - H * 0.034f, tcx + tw * 3.7f, yb - H * 0.030f, p)
+            // tamburo e cupola a spicchi verdi e gialli
+            val cxd = tcx + tw * 2.35f
+            p.color = op(layerCol(0xF3EFE6, 0x2A2C46, 0.16f))
+            cv.drawRect(cxd - tw * 0.55f, yb - H * 0.042f, cxd + tw * 0.55f, yb - H * 0.034f, p)
+            rf.set(cxd - tw * 0.75f, yb - H * 0.068f, cxd + tw * 0.75f, yb - H * 0.040f)
+            cv.save()
+            path.reset()
+            path.addOval(rf, Path.Direction.CW)
+            cv.clipPath(path)
+            p.color = op(layerCol(0x5FB58A, 0x1C3A34, 0.16f))
+            cv.drawRect(rf.left, rf.top, rf.right, rf.bottom, p)
+            p.color = op(layerCol(0xE5D35A, 0x5A5030, 0.16f))
+            for (q in 0 until 3) {
+                val qx = rf.left + (rf.right - rf.left) * (0.18f + 0.30f * q)
+                cv.drawRect(qx, rf.top, qx + (rf.right - rf.left) * 0.14f, rf.bottom, p)
+            }
+            cv.restore()
             p.color = op(layerCol(0xE8D060, 0x5A5030, 0.16f))
-            cv.drawRect(tcx + tw * 2.0f, yb - H * 0.058f, tcx + tw * 2.2f, yb - H * 0.048f, p)
+            cv.drawRect(cxd - 1f * dens, yb - H * 0.078f, cxd + 1f * dens, yb - H * 0.068f, p)
+            cv.drawRect(cxd - 3f * dens, yb - H * 0.075f, cxd + 3f * dens, yb - H * 0.0735f, p)
         }
         // viadotto ad archi sul mare
         val vx0 = sa + wd * 0.40f
@@ -1800,7 +1824,7 @@ class SceneRenderer {
         for (i in 0 until list.size) {
             val b = list[i]
             val bw = b.w * W
-            val sx = fmod(b.x * W - scroll * f + W * 0.5f, loop) - W * 0.5f
+            val sx = fmod(b.x * W - scroll * f + W * 1.3f, loop) - W * 1.3f
             if (sx > W || sx + bw < 0f) continue
             drawSB(cv, b, i, sx, bw, base, haze, mid)
         }

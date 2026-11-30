@@ -727,67 +727,80 @@ object Cars {
         bloom(cv, p, uc, lt, 0.436f, -0.084f, -0.440f, -0.152f)
     }
 
-    // ---------- utilitaria (ricostruita dalla foto di riferimento, vedi HatchArt.kt) ----------
+    // ---------- utilitaria (vettorializzata dalla foto di riferimento, stile cartoon: vedi YpsArt.kt) ----------
 
-    /** Cerchio dell'utilitaria: gomma, cerchio argento a razze "a Y" che ruotano, anello e mozzo. */
-    private fun wheelH(cv: Canvas, p: Paint, x: Float, y: Float, rt: Float, ang: Float, nt: Float) {
-        val rr = rt * 0.727f
-        val sil = lerpC(0xBCC0C9, 0x70747F, nt)
+    /** Cerchio dell'utilitaria: gomma nera, cerchio argento con tante razze sottili che ruotano, mozzo con i bulloni. */
+    private fun wheelY(cv: Canvas, p: Paint, x: Float, y: Float, rt: Float, ang: Float, nt: Float) {
+        val rr = rt * 0.74f
+        val sil = lerpC(0xB4B6B2, 0x6A6C6A, nt) or OPAQUE
         p.style = Paint.Style.FILL
-        p.color = 0xFF0C0C10.toInt()
-        cv.drawCircle(x, y, rt * 1.03f, p)
-        p.color = 0xFF26262C.toInt()
+        p.shader = null
+        p.color = 0xFF0F0A0A.toInt()
+        cv.drawCircle(x, y, rt * 1.02f, p)
+        p.color = 0xFF2A2B2A.toInt()
+        cv.drawCircle(x, y, rt * 0.92f, p)
+        p.color = 0xFF3A3C3B.toInt()
         cv.drawCircle(x, y, rr, p)
         p.style = Paint.Style.STROKE
         p.strokeCap = Paint.Cap.ROUND
-        p.color = sil or OPAQUE
-        p.strokeWidth = rr * 0.075f
-        for (i in 0 until 10) {
-            val a = ang + i * 0.6283185f
-            val mx = x + cos(a) * rr * 0.52f
-            val my = y + sin(a) * rr * 0.52f
-            cv.drawLine(x + cos(a) * rr * 0.22f, y + sin(a) * rr * 0.22f, mx, my, p)
-            for (sg in -1..1 step 2) {
-                val b = a + sg * 0.17f
-                cv.drawLine(mx, my, x + cos(b) * rr * 0.93f, y + sin(b) * rr * 0.93f, p)
-            }
+        p.color = sil
+        p.strokeWidth = rr * 0.045f
+        for (i in 0 until 20) {
+            val a = ang + i * 0.31415927f
+            cv.drawLine(x + cos(a) * rr * 0.26f, y + sin(a) * rr * 0.26f, x + cos(a) * rr * 0.95f, y + sin(a) * rr * 0.95f, p)
         }
         p.strokeWidth = rr * 0.07f
-        cv.drawCircle(x, y, rr * 0.955f, p)
+        cv.drawCircle(x, y, rr * 0.965f, p)
+        p.strokeWidth = rr * 0.04f
+        cv.drawCircle(x, y, rr * 0.42f, p)
         p.style = Paint.Style.FILL
         p.color = shade(sil, 1.08f) or OPAQUE
-        cv.drawCircle(x, y, rr * 0.24f, p)
-        p.color = 0xFF2A2A30.toInt()
-        cv.drawCircle(x, y, rr * 0.07f, p)
+        cv.drawCircle(x, y, rr * 0.27f, p)
+        p.color = 0xFF2A2A2E.toInt()
+        for (i in 0 until 5) {
+            val a = ang + i * 1.2566371f
+            cv.drawCircle(x + cos(a) * rr * 0.16f, y + sin(a) * rr * 0.16f, rr * 0.035f, p)
+        }
     }
 
     private fun hatch(cv: Canvas, p: Paint, path: Path, u: Float, body: Int, nt: Float, lt: Float, dist: Float) {
-        val wr = 0.0767f
-        val wy = -0.0767f
-        val rwx = -0.3454f
-        val fwx = 0.3001f
+        val fx = YpsArt.gx(885f)
+        val fy = YpsArt.gy(535f)
+        val rx = YpsArt.gx(140f)
+        val ry = YpsArt.gy(505f)
         // luce fari e fanali (sotto la carrozzeria)
-        glow(cv, p, path, u, lt, 0.4321f, -0.2025f, -0.4421f, -0.2237f, dist, 0.50f)
-        // ombra a terra
+        glow(cv, p, path, u, lt, fx, fy, rx, ry, dist, YpsArt.gx(945f))
         groundShadow(cv, p, u, 0.56f)
-        // carrozzeria: sagoma + zone di tono tracciate dalla foto (si ricolorano con `body`)
+        // carrozzeria: sagoma piatta + zone di tono e contorni tracciati dalla foto (si ricolora con `body`)
         cv.save()
         cv.scale(u, u)
         fill(p, body)
-        cv.drawPath(HatchArt.SIL, p)
-        for (l in HatchArt.LAYERS) {
-            p.color = hyperLayerColor(l, body, nt, lt)
-            cv.drawPath(l.path, p)
+        cv.drawPath(YpsArt.SIL, p)
+        val cols = intArrayOf(
+            shade(body, 0.80f),                         // carrozzeria in ombra
+            lerpC(body, 0xFFFFFF, 0.30f),               // riflesso chiaro
+            lerpC(0x3C3E3D, 0x1E201F, nt),              // vetro
+            lerpC(0x2E302E, 0x151615, nt),              // vetro scuro
+            lerpC(0x1B1D1B, 0x0E0F0E, nt),              // grigio scuro (paraurti, specchio)
+            lerpC(0x9EA09D, 0x5A5C5A, nt),              // argento
+            lerpC(0xCCCBC9, 0x6A6A68, nt),              // maniglia
+            lerpC(0xDCE4EE, 0xFFFFFF, lt),              // faro
+            lerpC(0xD8D8DC, 0xFF4A70, lt),              // fanale
+            0x0F0505                                    // contorni neri
+        )
+        for (i in cols.indices) {
+            p.color = cols[i] or OPAQUE
+            cv.drawPath(YpsArt.LAYERS[i], p)
         }
         cv.restore()
         p.style = Paint.Style.FILL
         p.shader = null
-        lampLight(cv, p, u, HatchArt.SIL)
-        bodyLight(cv, p, u, lt, HatchArt.SIL, 0.4321f, -0.2025f, -0.4421f, -0.2237f)
+        lampLight(cv, p, u, YpsArt.SIL)
+        bodyLight(cv, p, u, lt, YpsArt.SIL, fx, fy, rx, ry)
         // ruote
-        wheelH(cv, p, rwx * u, wy * u, wr * u, dist / (wr * u), nt)
-        wheelH(cv, p, fwx * u, wy * u, wr * u, dist / (wr * u), nt)
+        wheelY(cv, p, YpsArt.REAR_X * u, YpsArt.REAR_Y * u, YpsArt.REAR_R * u, dist / (YpsArt.REAR_R * u), nt)
+        wheelY(cv, p, YpsArt.FRONT_X * u, YpsArt.FRONT_Y * u, YpsArt.FRONT_R * u, dist / (YpsArt.FRONT_R * u), nt)
         p.style = Paint.Style.FILL
-        bloom(cv, p, u, lt, 0.4321f, -0.2025f, -0.4421f, -0.2237f)
+        bloom(cv, p, u, lt, fx, fy, rx, ry)
     }
 }
