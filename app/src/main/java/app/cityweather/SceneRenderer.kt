@@ -237,7 +237,7 @@ class SceneRenderer {
         drawPlane(cv)
         drawHeli(cv)
         if (sal) {
-            drawSalerno(cv)
+            drawSalerno(cv, cfg)
         } else {
             drawLayer(cv, far, scroll * 0.03f, layerCol(0xA7A9C6, 0x24244A, 0.45f), 0, false, 0)
             drawHaze(cv)
@@ -259,15 +259,15 @@ class SceneRenderer {
     }
 
     /** Ruota panoramica dietro ai palazzi: chiara di giorno, al neon (ciano/viola) di notte, ruota lentamente. */
-    private fun drawFerris(cv: Canvas) {
-        val R = W * 0.26f
+    private fun drawFerris(cv: Canvas, cxIn: Float = Float.NaN, rIn: Float = -1f) {
+        val R = if (rIn > 0f) rIn else W * 0.26f
         // spessori con un minimo in pixel: nella mini anteprima (schermo piccolo) le linee sottili sparivano
         fun sw(v: Float, minPx: Float): Float = max(v * dens, minPx)
         p.shader = null
         p.xfermode = null
-        val cx = fmod(W * 1.22f - scroll * 0.04f, W * 2.4f) - W * 0.6f
+        val cx = if (cxIn.isNaN()) fmod(W * 1.22f - scroll * 0.04f, W * 2.4f) - W * 0.6f else cxIn
         if (cx < -R * 1.3f || cx > W + R * 1.3f) return
-        val cy = baseY - W * 0.40f
+        val cy = baseY - R * 1.54f
         val ng = night.coerceIn(0f, 1f)
         val grey = cover * 0.3f
         fun mix(day: Int, neon: Int): Int {
@@ -998,7 +998,7 @@ class SceneRenderer {
             val lx = x0 + k * sp
             val hx = lx + arm
             val hy = ty + 8f * dens
-            if (sal && lampOn > 0.05f && salInCity(lx + scroll) && salInCity(lx + sp + scroll)) luceGarland(cv, hx, hy, sp, k)
+            if (sal && lampOn > 0.05f && salInCity(lx + scroll) && salInCity(lx + sp + scroll)) luceGarland(cv, hx, hy, sp, k, salInLuci(lx + scroll))
             if (lampOn > 0.05f) {
                 p.xfermode = Gfx.ADD
                 p.style = Paint.Style.FILL
@@ -1026,7 +1026,7 @@ class SceneRenderer {
                 p.xfermode = null
             }
             if (sal) {
-                salLamp(cv, lx, ty, hy)
+                salLamp(cv, lx, ty, hy, salInCity(lx + scroll))
             } else {
                 p.style = Paint.Style.FILL
                 p.color = op(lerpC(0x9A9AA8, 0x4A4B56, night))
@@ -1199,65 +1199,104 @@ class SceneRenderer {
     }
 
     // =====================================================================
-    //  SALERNO: lungomare, mare, molo, colline col castello, monumenti, Luci d'Artista
-    //  Tutto è sincronizzato su un "giro" lungo SAL_L larghezze di schermo (alla velocità della strada):
-    //  prima il mare (fase 0 .. SEA_B), poi la città con i monumenti (CITY_A .. CITY_B), poi di nuovo il mare.
+    //  SALERNO: lungomare, mare, molo, luoghi e monumenti, Luci d'Artista
+    //  Tutto è sincronizzato su un "giro" lungo SAL_L larghezze di schermo (alla velocità della strada).
+    //  Fasi del giro: mare e molo -> marina -> Piazza della Libertà (Crescent + ruota) -> centro con le Luci d'Artista
+    //  -> Duomo, Teatro Verdi e Castello di Arechi -> Costiera (scogliera, case e viadotto) -> mare.
     // =====================================================================
     private class SB(val x: Float, val w: Float, val h: Float, val kind: Int, val c: Int)
+    private class LM(val frac: Float, val kind: Int, val w: Float, val h: Float)
 
-    private val SAL_L = 24f
-    private val CITY_A = 0.48f
-    private val CITY_B = 0.96f
-    private val SEA_B = 0.44f
+    private val SAL_L = 36f
+    private val S1B = 0.16f                  // fine del primo tratto di mare
+    private val MARA = 0.16f                 // marina
+    private val MARB = 0.23f
+    private val P1A = 0.23f                  // Piazza della Libertà
+    private val P1B = 0.36f
+    private val P2A = 0.38f                  // centro con le Luci d'Artista
+    private val P2B = 0.55f
+    private val P3A = 0.57f                  // Duomo, Teatro, Castello
+    private val P3B = 0.75f
+    private val P4A = 0.77f                  // Costiera
+    private val P4B = 0.93f
+    private val S3A = 0.94f                  // secondo tratto di mare
     private val SB_COLS = intArrayOf(0xE0B878, 0xD9A08C, 0xEBD9B0, 0xC9795A, 0xE8CF7A, 0xB5C8D4, 0xEDE6DA, 0xD6B4A0)
     private val BOAT_COLS = intArrayOf(0xF2F2EE, 0xC8402E, 0x2B4C9E, 0xEFEFE6, 0xD8B040)
 
     private fun powf(a: Float, b: Float): Float = Math.pow(a.toDouble(), b.toDouble()).toFloat()
     private fun expf(a: Float): Float = Math.exp(a.toDouble()).toFloat()
+    private fun ffloor(v: Float): Int = Math.floor(v.toDouble()).toInt()
+    private fun sstep(x: Float): Float {
+        val t = x.coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
+    }
 
-    private fun genSal(f: Float, seed: Int, wMin: Float, wMax: Float, hMin: Float, hMax: Float, lm: Boolean): ArrayList<SB> {
-        val out = ArrayList<SB>()
-        val rnd = java.util.Random(seed.toLong())
-        val a = CITY_A * SAL_L * f
-        val b = CITY_B * SAL_L * f
-        val lmFrac = floatArrayOf(0.10f, 0.32f, 0.50f, 0.80f)
-        val lmKind = intArrayOf(10, 11, 12, 13)
-        val lmW = floatArrayOf(0.16f, 0.07f, 0.36f, 0.12f)
-        val lmH = floatArrayOf(0.12f, 0.30f, 0.27f, 0.21f)
+    private fun genWin(out: ArrayList<SB>, rnd: java.util.Random, f: Float, pa: Float, pb: Float,
+                       wMin: Float, wMax: Float, hMin: Float, hMax: Float, cols: IntArray, lms: Array<LM>) {
+        val a = pa * SAL_L * f
+        val b = pb * SAL_L * f
         var li = 0
         var x = a
         while (x < b) {
-            if (lm && li < 4 && x >= a + lmFrac[li] * (b - a)) {
-                out.add(SB(x, lmW[li], lmH[li], lmKind[li], 2))
-                x += lmW[li] + 0.004f
+            if (li < lms.size && x >= a + lms[li].frac * (b - a)) {
+                out.add(SB(x, lms[li].w, lms[li].h, lms[li].kind, 2))
+                x += lms[li].w + 0.004f
                 li++
                 continue
             }
             val w = wMin + rnd.nextFloat() * (wMax - wMin)
             if (x + w > b) break
-            out.add(SB(x, w, hMin + rnd.nextFloat() * (hMax - hMin), rnd.nextInt(3), rnd.nextInt(SB_COLS.size)))
+            out.add(SB(x, w, hMin + rnd.nextFloat() * (hMax - hMin), rnd.nextInt(3), cols[rnd.nextInt(cols.size)]))
             x += w * (0.98f + 0.04f * rnd.nextFloat())
         }
-        return out
     }
 
-    private val salNear: ArrayList<SB> by lazy { genSal(0.20f, 5, 0.07f, 0.12f, 0.10f, 0.20f, true) }
-    private val salMid: ArrayList<SB> by lazy { genSal(0.14f, 9, 0.035f, 0.07f, 0.05f, 0.11f, false) }
+    private val salNear: ArrayList<SB> by lazy {
+        val out = ArrayList<SB>()
+        val rnd = java.util.Random(5)
+        val any = intArrayOf(0, 1, 2, 3, 4, 5, 6, 7)
+        genWin(out, rnd, 0.20f, P1A, P1B, 0.06f, 0.09f, 0.05f, 0.10f, intArrayOf(2, 6, 0, 7),
+            arrayOf(LM(0.0f, 12, 0.62f, 0.17f), LM(0.80f, 14, 0.07f, 0.24f)))
+        genWin(out, rnd, 0.20f, P2A, P2B, 0.09f, 0.13f, 0.18f, 0.28f, intArrayOf(4, 2, 0, 7, 4), emptyArray<LM>())
+        genWin(out, rnd, 0.20f, P3A, P3B, 0.07f, 0.11f, 0.10f, 0.19f, any,
+            arrayOf(LM(0.04f, 10, 0.16f, 0.12f), LM(0.36f, 11, 0.07f, 0.30f), LM(0.70f, 13, 0.12f, 0.21f)))
+        out
+    }
+    private val salMid: ArrayList<SB> by lazy {
+        val out = ArrayList<SB>()
+        val rnd = java.util.Random(9)
+        val any = intArrayOf(0, 1, 2, 3, 4, 5, 6, 7)
+        genWin(out, rnd, 0.14f, P1A, P1B, 0.035f, 0.07f, 0.05f, 0.11f, any, emptyArray<LM>())
+        genWin(out, rnd, 0.14f, P2A, P2B, 0.035f, 0.07f, 0.06f, 0.13f, any, emptyArray<LM>())
+        genWin(out, rnd, 0.14f, P3A, P3B, 0.035f, 0.07f, 0.05f, 0.11f, any, emptyArray<LM>())
+        out
+    }
 
-    /** true se la coordinata di mondo (in px di scorrimento) cade nel tratto "città" del giro. */
+    private fun salPh(worldX: Float): Float = fmod(worldX, SAL_L * W) / (SAL_L * W)
+
+    /** true se la coordinata di mondo cade nei tratti con la città (piazza, centro, Duomo). */
     private fun salInCity(worldX: Float): Boolean {
-        val ph = fmod(worldX, SAL_L * W) / (SAL_L * W)
-        return ph >= CITY_A && ph <= CITY_B
+        val ph = salPh(worldX)
+        return ph >= P1A && ph <= P3B
     }
 
-    private fun drawSalerno(cv: Canvas) {
+    /** true nel centro dove le Luci d'Artista sono più ricche (tende luminose, globi, dischi). */
+    private fun salInLuci(worldX: Float): Boolean {
+        val ph = salPh(worldX)
+        return ph >= P2A - 0.02f && ph <= P2B + 0.02f
+    }
+
+    private fun drawSalerno(cv: Canvas, cfg: Config) {
         val yHor = baseY - H * 0.10f
         drawMountains(cv, yHor)
         drawHaze(cv)
         drawSea(cv, yHor)
+        drawCruise(cv, yHor)
         drawJetty(cv, yHor)
         drawBoats(cv, yHor)
         drawHill(cv, yHor)
+        if (cfg.ferris) drawSalFerris(cv)
+        drawCoast(cv)
         drawSalLayer(cv, salMid, 0.14f, true)
         drawSalLayer(cv, salNear, 0.20f, false)
         drawPalms(cv)
@@ -1308,22 +1347,6 @@ class SceneRenderer {
         p.shader = null
         p.color = withA(0xFFFFFF, 0.25f * (1f - night))
         cv.drawRect(0f, yHor, W, yHor + 1.5f * dens, p)
-        // traghetto lontano che attraversa l'orizzonte
-        val fx = fmod(lastT * W * 0.012f, W * 2.2f) - W * 0.6f
-        val fy = yHor + H * 0.010f
-        val fl = W * 0.22f
-        p.color = op(layerCol(0xE4E8EE, 0x2A3350, 0.35f))
-        cv.drawRect(fx, fy - H * 0.010f, fx + fl, fy, p)
-        cv.drawRect(fx + fl * 0.25f, fy - H * 0.020f, fx + fl * 0.80f, fy - H * 0.010f, p)
-        cv.drawRect(fx + fl * 0.40f, fy - H * 0.027f, fx + fl * 0.62f, fy - H * 0.020f, p)
-        if (night > 0.3f) {
-            p.color = withA(WARM[mood], 0.8f * night)
-            var wxp = fx + fl * 0.05f
-            while (wxp < fx + fl * 0.95f) {
-                cv.drawRect(wxp, fy - H * 0.0075f, wxp + 2f * dens, fy - H * 0.0045f, p)
-                wxp += fl * 0.045f
-            }
-        }
         // luccichii sul mare di giorno
         val spk = (1f - night) * (1f - cover)
         if (spk > 0.05f) {
@@ -1358,35 +1381,99 @@ class SceneRenderer {
         }
     }
 
-    /** Molo di massi (frangiflutti) con il faro in fondo: solo nei tratti di mare. */
+    /** Nave da crociera che attraversa l'orizzonte: scafo scuro, ponti bianchi con file di finestre, fumaiolo. */
+    private fun drawCruise(cv: Canvas, yHor: Float) {
+        val len = W * 0.34f
+        val x = fmod(lastT * W * 0.010f, W * 2.4f) - W * 0.7f
+        if (x > W || x + len < 0f) return
+        val wl = yHor + H * 0.013f
+        val hull = op(layerCol(0x1F2D4A, 0x0A1020, 0.25f))
+        val white = op(layerCol(0xF2F4F8, 0x2C3556, 0.25f))
+        val glass = op(layerCol(0x33476A, 0x1A2238, 0.25f))
+        p.style = Paint.Style.FILL
+        p.shader = null
+        p.xfermode = null
+        // scafo
+        path.reset()
+        path.moveTo(x, wl - H * 0.013f)
+        path.lineTo(x + len * 0.99f, wl - H * 0.017f)
+        path.lineTo(x + len * 0.93f, wl)
+        path.lineTo(x + len * 0.03f, wl)
+        path.close()
+        p.color = white
+        cv.drawPath(path, p)
+        p.color = hull
+        cv.drawRect(x + len * 0.03f, wl - H * 0.005f, x + len * 0.94f, wl, p)
+        // ponti
+        for (i in 0 until 5) {
+            val y1 = wl - H * 0.013f - i * H * 0.0062f
+            val y0 = y1 - H * 0.0062f
+            val l = x + len * (0.07f + 0.018f * i)
+            val r = x + len * (0.88f - 0.035f * i)
+            p.color = white
+            cv.drawRect(l, y0, r, y1, p)
+            p.color = glass
+            cv.drawRect(l + len * 0.01f, y0 + H * 0.0021f, r - len * 0.01f, y0 + H * 0.0036f, p)
+            if (night > 0.3f) {
+                p.color = withA(WARM[mood], 0.75f * night)
+                cv.drawRect(l + len * 0.01f, y0 + H * 0.0021f, r - len * 0.01f, y0 + H * 0.0036f, p)
+            }
+        }
+        // plancia a prua e fumaiolo
+        val topY = wl - H * 0.013f - 5 * H * 0.0062f
+        p.color = white
+        cv.drawRect(x + len * 0.70f, topY - H * 0.006f, x + len * 0.78f, topY, p)
+        p.color = glass
+        cv.drawRect(x + len * 0.71f, topY - H * 0.004f, x + len * 0.77f, topY - H * 0.0025f, p)
+        p.color = op(layerCol(0xE8B030, 0x5A4A20, 0.25f))
+        cv.drawRect(x + len * 0.42f, topY - H * 0.010f, x + len * 0.47f, topY, p)
+        p.color = hull
+        cv.drawRect(x + len * 0.42f, topY - H * 0.010f, x + len * 0.47f, topY - H * 0.007f, p)
+    }
+
+    /** Frangiflutti di massi: solo nei tratti di mare. */
+    private fun jetSeg(cv: Canvas, y0: Float, f: Float, loop: Float, pa: Float, pb: Float, seed: Int) {
+        val cd = layerCol(0xA6A39C, 0x20243A, 0.2f)
+        val end = pb * loop
+        var x = pa * loop
+        var i = 0
+        p.style = Paint.Style.FILL
+        while (x < end) {
+            val h = hash(i, 23, seed + 1)
+            val bw = W * (0.020f + 0.016f * ((h % 100) / 100f))
+            val bh = H * (0.010f + 0.011f * (((h shr 8) % 100) / 100f))
+            val sx = fmod(x - scroll * f + W * 0.5f, loop) - W * 0.5f
+            if (sx < W && sx + bw > 0f) {
+                val r2 = ((h shr 4) % 10) / 10f
+                path.reset()
+                path.moveTo(sx, y0 + H * 0.004f)
+                path.lineTo(sx + bw * 0.12f, y0 - bh)
+                path.lineTo(sx + bw * 0.88f, y0 - bh * (0.7f + 0.3f * r2))
+                path.lineTo(sx + bw, y0 + H * 0.004f)
+                path.close()
+                p.color = op(shade(cd, 0.84f + 0.04f * (h % 5)))
+                cv.drawPath(path, p)
+                p.color = op(shade(cd, 1.14f))
+                cv.drawRect(sx + bw * 0.15f, y0 - bh, sx + bw * 0.85f, y0 - bh + H * 0.0022f, p)
+            }
+            x += bw * 0.93f
+            i++
+        }
+    }
+
     private fun drawJetty(cv: Canvas, yHor: Float) {
         val f = 0.16f
         val loop = SAL_L * f * W
         val y0 = yHor + H * 0.040f
-        val seaEnd = SEA_B * loop
-        val cd = layerCol(0x9A9893, 0x20243A, 0.2f)
-        p.style = Paint.Style.FILL
-        var x = W * 0.08f
-        var i = 0
-        while (x < seaEnd - W * 0.06f) {
-            val h = hash(i, 23, 1)
-            val bw = W * (0.022f + 0.014f * ((h % 100) / 100f))
-            val bh = H * (0.011f + 0.010f * (((h shr 8) % 100) / 100f))
-            val sx = fmod(x - scroll * f + W * 0.5f, loop) - W * 0.5f
-            if (sx < W && sx + bw > 0f) {
-                p.color = op(shade(cd, 0.88f + 0.02f * ((h shr 4) % 10)))
-                cv.drawRect(sx, y0 - bh, sx + bw, y0 + H * 0.004f, p)
-                p.color = op(shade(cd, 1.12f))
-                cv.drawRect(sx, y0 - bh, sx + bw, y0 - bh + H * 0.003f, p)
-            }
-            x += bw * 0.97f
-            i++
-        }
-        // faro
-        val lx = fmod(seaEnd - W * 0.03f - scroll * f + W * 0.5f, loop) - W * 0.5f
+        jetSeg(cv, y0, f, loop, 0.012f, S1B - 0.012f, 0)
+        jetSeg(cv, y0, f, loop, S3A + 0.01f, 0.995f, 50)
+        // faro in fondo al primo molo
+        val lx = fmod((S1B - 0.008f) * loop - scroll * f + W * 0.5f, loop) - W * 0.5f
         if (lx > -W * 0.1f && lx < W) {
             val lw = W * 0.014f
             val lh = H * 0.05f
+            p.style = Paint.Style.FILL
+            p.shader = null
             p.color = op(layerCol(0xF0EEE8, 0x2A3050, 0.2f))
             cv.drawRect(lx, y0 - lh, lx + lw, y0, p)
             p.color = op(layerCol(0xC8402E, 0x3A1E2A, 0.2f))
@@ -1407,24 +1494,47 @@ class SceneRenderer {
         }
     }
 
+    /** Barche nel mare aperto e yacht con alberi e vele nella marina. */
     private fun drawBoats(cv: Canvas, yHor: Float) {
         val f = 0.22f
         val loop = SAL_L * f * W
         p.style = Paint.Style.FILL
-        for (i in 0 until 5) {
+        p.shader = null
+        for (i in 0 until 19) {
             val h = hash(i, 31, 2)
-            val xl = W * (0.25f + 0.46f * i + 0.12f * ((h % 100) / 100f))
+            val marina = i >= 11
+            val a: Float
+            val b: Float
+            val n: Int
+            val j: Int
+            if (i < 6) { a = 0.01f; b = S1B - 0.01f; n = 6; j = i }
+            else if (i < 11) { a = S3A + 0.005f; b = 0.995f; n = 5; j = i - 6 }
+            else { a = MARA + 0.005f; b = MARB - 0.005f; n = 8; j = i - 11 }
+            val u = (j + 0.2f + 0.6f * ((h % 100) / 100f)) / n
+            val xl = loop * (a + (b - a) * u)
             val yf = 0.45f + 0.5f * (((h shr 7) % 100) / 100f)
             val sx = fmod(xl - scroll * f + W * 0.5f, loop) - W * 0.5f
-            val bl = W * (0.05f + 0.045f * yf)
+            val bl = if (marina) W * (0.040f + 0.020f * yf) else W * (0.05f + 0.045f * yf)
             if (sx > W || sx + bl < 0f) continue
             val y = yHor + (baseY - yHor) * (0.25f + 0.55f * yf) + sin(lastT * 1.3f + i * 2f) * H * 0.0015f
-            val hc = lerpC(BOAT_COLS[h % BOAT_COLS.size], 0x0E1428, night * 0.8f)
+            val hc = lerpC(if (marina) 0xF4F4F0 else BOAT_COLS[h % BOAT_COLS.size], 0x0E1428, night * 0.8f)
             val st = lerpC(BOAT_COLS[(h shr 3) % BOAT_COLS.size], 0x0E1428, night * 0.8f)
-            // riflesso
             p.color = withA(0x000000, 0.16f)
             cv.drawRect(sx + bl * 0.10f, y, sx + bl * 0.90f, y + bl * 0.07f, p)
-            // scafo
+            if (marina || h % 3 == 0) {
+                // albero e vela
+                p.color = op(lerpC(0xDDDDE0, 0x2A3048, night * 0.8f))
+                cv.drawRect(sx + bl * 0.45f, y - bl * 0.95f, sx + bl * 0.45f + 1.4f * dens, y - bl * 0.18f, p)
+                if (!marina || h % 2 == 0) {
+                    path.reset()
+                    path.moveTo(sx + bl * 0.48f, y - bl * 0.92f)
+                    path.lineTo(sx + bl * 0.48f, y - bl * 0.26f)
+                    path.lineTo(sx + bl * 0.86f, y - bl * 0.26f)
+                    path.close()
+                    p.color = op(lerpC(0xF8F8F4, 0x3A4060, night * 0.8f))
+                    cv.drawPath(path, p)
+                }
+            }
             path.reset()
             path.moveTo(sx, y - bl * 0.16f)
             path.lineTo(sx + bl, y - bl * 0.22f)
@@ -1435,41 +1545,43 @@ class SceneRenderer {
             cv.drawPath(path, p)
             p.color = op(st)
             cv.drawRect(sx + bl * 0.02f, y - bl * 0.12f, sx + bl * 0.97f, y - bl * 0.08f, p)
-            // cabina
-            p.color = op(shade(hc, 0.85f))
-            cv.drawRect(sx + bl * 0.55f, y - bl * 0.34f, sx + bl * 0.80f, y - bl * 0.20f, p)
+            if (!marina) {
+                p.color = op(shade(hc, 0.85f))
+                cv.drawRect(sx + bl * 0.55f, y - bl * 0.34f, sx + bl * 0.80f, y - bl * 0.20f, p)
+            }
             if (night > 0.3f) {
                 p.xfermode = Gfx.ADD
                 p.color = withA(0xFFD890, 0.7f * night)
-                cv.drawCircle(sx + bl * 0.67f, y - bl * 0.36f, 2.2f * dens, p)
+                cv.drawCircle(sx + bl * 0.50f, y - bl * (if (marina) 1.0f else 0.36f), 2.2f * dens, p)
                 p.xfermode = null
             }
         }
     }
 
+    /** Profilo della montagna del Castello (0 = livello dell'orizzonte). */
     private fun hillY(yHor: Float, t: Float): Float {
-        val tp = H * 0.17f
-        var v = powf(sin(t * PIF), 1.25f)
-        v += 0.05f * expf(-((t - 0.62f) * 9f) * ((t - 0.62f) * 9f))
-        return yHor - tp * v
+        val s = sin(t * PIF).coerceAtLeast(0f)
+        var v = powf(s, 0.85f)
+        v += 0.06f * expf(-((t - 0.55f) * 8f) * ((t - 0.55f) * 8f))
+        return yHor - H * 0.26f * v
     }
 
-    /** Collina di Salerno col Castello di Arechi in cima e le case sui pendii. */
+    /** Montagna di Salerno con il Castello di Arechi in cima, boschi e case sui pendii. */
     private fun drawHill(cv: Canvas, yHor: Float) {
         val f = 0.10f
         val loop = SAL_L * f * W
-        val a = CITY_A * loop
-        val b = CITY_B * loop
+        val a = P3A * loop
+        val wd = (P3B - P3A) * loop
         val sa = fmod(a - scroll * f + W * 0.5f, loop) - W * 0.5f
-        val wd = b - a
         if (sa > W || sa + wd < 0f) return
-        val col = layerCol(0x7F9B68, 0x16243A, 0.28f)
+        val col = layerCol(0x6E8F5A, 0x14223A, 0.22f)
         p.style = Paint.Style.FILL
-        p.shader = null
-        p.color = op(col)
+        p.xfermode = null
+        p.color = OPAQUE
+        p.shader = LinearGradient(0f, yHor - H * 0.30f, 0f, baseY, lerpC(col, 0xFFFFFF, 0.10f), shade(col, 0.80f), Shader.TileMode.CLAMP)
         path.reset()
         path.moveTo(sa, baseY)
-        val n = 36
+        val n = 40
         for (i in 0..n) {
             val t = i / n.toFloat()
             path.lineTo(sa + wd * t, hillY(yHor, t))
@@ -1477,54 +1589,83 @@ class SceneRenderer {
         path.lineTo(sa + wd, baseY)
         path.close()
         cv.drawPath(path, p)
+        p.shader = null
+        // boschi
+        val tree = op(layerCol(0x426E3C, 0x0E1A26, 0.22f))
+        p.color = tree
+        for (j in 0 until 44) {
+            val h = hash(j, 43, 6)
+            val t = 0.04f + 0.92f * ((h % 1000) / 1000f)
+            val x = sa + wd * t
+            if (x < -W * 0.05f || x > W + W * 0.05f) continue
+            val yt = hillY(yHor, t)
+            val y = yt + (baseY - yt) * (0.03f + 0.55f * (((h shr 10) % 100) / 100f))
+            cv.drawCircle(x, y, W * (0.008f + 0.007f * (((h shr 17) % 100) / 100f)), p)
+        }
         // case sparse sui pendii
-        for (j in 0 until 26) {
+        for (j in 0 until 22) {
             val h = hash(j, 41, 6)
-            val t = (j + 0.5f) / 26f + ((h % 100) / 100f - 0.5f) * 0.02f
+            val t = 0.06f + 0.88f * ((j + 0.5f) / 22f) + ((h % 100) / 100f - 0.5f) * 0.02f
             val x = sa + wd * t
             if (x < -W * 0.05f || x > W) continue
             val yt = hillY(yHor, t)
-            val y = yt + (baseY - yt) * (0.10f + 0.5f * (((h shr 7) % 100) / 100f))
-            val hw = W * (0.014f + 0.008f * (((h shr 14) % 100) / 100f))
-            val hc = layerCol(SB_COLS[h % SB_COLS.size], 0x1A1E34, 0.30f)
-            p.color = op(hc)
+            val y = yt + (baseY - yt) * (0.25f + 0.45f * (((h shr 7) % 100) / 100f))
+            val hw = W * (0.012f + 0.007f * (((h shr 14) % 100) / 100f))
+            p.color = op(layerCol(SB_COLS[h % SB_COLS.size], 0x1A1E34, 0.30f))
             cv.drawRect(x, y - hw * 0.7f, x + hw, y, p)
         }
         // Castello di Arechi
-        val tc = 0.62f
+        val tc = 0.55f
         val cx = sa + wd * tc
-        if (cx < -W * 0.2f || cx > W * 1.2f) return
+        if (cx < -W * 0.3f || cx > W * 1.3f) return
         val yb = hillY(yHor, tc) + H * 0.004f
         val stone = layerCol(0xCDBB9C, 0x2A2E48, 0.18f)
         val stone2 = shade(stone, 0.84f)
-        val cw = W * 0.17f
+        val cw = W * 0.15f
+        // rocca sotto il castello e mura che scendono lungo il pendio
+        p.color = op(shade(stone, 0.72f))
+        path.reset()
+        path.moveTo(cx - cw * 0.55f, yb + H * 0.004f)
+        path.lineTo(cx + cw * 0.55f, yb + H * 0.004f)
+        path.lineTo(cx + cw * 0.75f, yb + H * 0.030f)
+        path.lineTo(cx - cw * 0.75f, yb + H * 0.030f)
+        path.close()
+        cv.drawPath(path, p)
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 4f * dens
+        p.color = op(stone2)
+        path.reset()
+        var ti = tc - 0.02f
+        path.moveTo(cx - cw * 0.5f, yb)
+        while (ti > tc - 0.14f) {
+            path.lineTo(sa + wd * ti, hillY(yHor, ti) + H * 0.003f)
+            ti -= 0.02f
+        }
+        cv.drawPath(path, p)
+        p.style = Paint.Style.FILL
         p.color = op(stone)
         cv.drawRect(cx - cw * 0.5f, yb - H * 0.018f, cx + cw * 0.5f, yb + H * 0.004f, p)
-        // merli
         var mx = cx - cw * 0.5f
         while (mx < cx + cw * 0.5f - 3f * dens) {
             cv.drawRect(mx, yb - H * 0.022f, mx + 3f * dens, yb - H * 0.018f, p)
             mx += 6f * dens
         }
-        // torri
-        val tws = W * 0.028f
+        val tws = W * 0.026f
         cv.drawRect(cx - cw * 0.5f - tws * 0.3f, yb - H * 0.032f, cx - cw * 0.5f + tws * 0.7f, yb + H * 0.004f, p)
         cv.drawRect(cx + cw * 0.5f - tws * 0.7f, yb - H * 0.034f, cx + cw * 0.5f + tws * 0.3f, yb + H * 0.004f, p)
         p.color = op(stone2)
-        cv.drawRect(cx - W * 0.045f, yb - H * 0.050f, cx + W * 0.0f, yb - H * 0.018f, p)
+        cv.drawRect(cx - W * 0.040f, yb - H * 0.050f, cx, yb - H * 0.018f, p)
         p.color = op(stone)
-        cv.drawRect(cx - W * 0.045f, yb - H * 0.050f, cx - W * 0.012f, yb - H * 0.018f, p)
-        var kx = cx - W * 0.045f
+        cv.drawRect(cx - W * 0.040f, yb - H * 0.050f, cx - W * 0.010f, yb - H * 0.018f, p)
+        var kx = cx - W * 0.040f
         while (kx < cx - 3f * dens) {
             cv.drawRect(kx, yb - H * 0.054f, kx + 3f * dens, yb - H * 0.050f, p)
             kx += 6f * dens
         }
-        // feritoie
         p.color = op(shade(stone, 0.40f))
-        cv.drawRect(cx - W * 0.030f, yb - H * 0.040f, cx - W * 0.027f, yb - H * 0.032f, p)
+        cv.drawRect(cx - W * 0.028f, yb - H * 0.040f, cx - W * 0.025f, yb - H * 0.032f, p)
         cv.drawRect(cx + cw * 0.18f, yb - H * 0.013f, cx + cw * 0.18f + 3f * dens, yb - H * 0.006f, p)
         if (night > 0.2f) {
-            // illuminato di notte
             p.xfermode = Gfx.ADD
             p.color = OPAQUE
             p.shader = RadialGradient(cx, yb - H * 0.02f, W * 0.20f, withA(0xFFD890, 0.22f * night), withA(0xFFD890, 0f), Shader.TileMode.CLAMP)
@@ -1533,6 +1674,124 @@ class SceneRenderer {
             p.xfermode = null
         }
     }
+
+    /** Ruota panoramica sul lungomare, dietro al Crescent. */
+    private fun drawSalFerris(cv: Canvas) {
+        val f = 0.12f
+        val loop = SAL_L * f * W
+        val r = W * 0.20f
+        val sx = fmod(0.273f * loop - scroll * f + W * 0.5f, loop) - W * 0.5f
+        if (sx < -r * 1.4f || sx > W + r * 1.4f) return
+        drawFerris(cv, sx, r)
+    }
+
+    private fun coastH(t: Float): Float {
+        return if (t < 0.55f) 0.28f * sstep(t / 0.30f) else 0.28f * (1f - sstep((t - 0.55f) / 0.25f))
+    }
+
+    /** Costiera: scogliera con case a terrazze, chiesa con cupola maiolicata e viadotto ad archi sul mare. */
+    private fun drawCoast(cv: Canvas) {
+        val f = 0.18f
+        val loop = SAL_L * f * W
+        val a = P4A * loop
+        val wd = (P4B - P4A) * loop
+        val sa = fmod(a - scroll * f + W * 0.5f, loop) - W * 0.5f
+        if (sa > W || sa + wd < 0f) return
+        val sea0 = baseY + H * 0.02f
+        val rock = layerCol(0xB9A68C, 0x1C2236, 0.16f)
+        p.style = Paint.Style.FILL
+        p.xfermode = null
+        p.color = OPAQUE
+        p.shader = LinearGradient(0f, sea0 - H * 0.30f, 0f, sea0, lerpC(rock, 0xFFFFFF, 0.12f), shade(rock, 0.80f), Shader.TileMode.CLAMP)
+        path.reset()
+        path.moveTo(sa, sea0)
+        val n = 32
+        for (i in 0..n) {
+            val t = i / n.toFloat()
+            path.lineTo(sa + wd * t, sea0 - H * coastH(t))
+        }
+        path.lineTo(sa + wd, sea0)
+        path.close()
+        cv.drawPath(path, p)
+        p.shader = null
+        // strati di roccia
+        p.color = withA(0x000000, 0.08f)
+        for (i in 0 until 7) {
+            val t0 = 0.05f + 0.1f * i
+            val x0 = sa + wd * t0
+            if (x0 < -W * 0.2f || x0 > W) continue
+            cv.drawRect(x0, sea0 - H * coastH(t0) * 0.95f, x0 + 2f * dens, sea0 - H * 0.01f, p)
+        }
+        // case a terrazze
+        val hc = intArrayOf(0xF3EFE6, 0xE8C6BC, 0xEBD9B0, 0xF3EFE6, 0xD9A08C)
+        for (j in 0 until 30) {
+            val h = hash(j, 61, 8)
+            val t = 0.06f + 0.66f * ((h % 1000) / 1000f)
+            val x = sa + wd * t
+            if (x < -W * 0.1f || x > W + W * 0.1f) continue
+            val row = (h shr 10) % 3
+            val yb = sea0 - H * coastH(t) * (0.30f + 0.22f * row)
+            val hw = W * (0.022f + 0.012f * (((h shr 13) % 100) / 100f))
+            val hh = hw * 0.85f
+            val wc = layerCol(hc[(h shr 5) % hc.size], 0x1A1E34, 0.16f)
+            p.color = op(wc)
+            cv.drawRect(x, yb - hh, x + hw, yb, p)
+            p.color = op(shade(wc, 0.86f))
+            cv.drawRect(x + hw * 0.82f, yb - hh, x + hw, yb, p)
+            p.color = op(layerCol(0xD9733C, 0x2E1C28, 0.16f))
+            cv.drawRect(x - hw * 0.05f, yb - hh - hw * 0.14f, x + hw * 1.05f, yb - hh, p)
+            val wd2 = hw * 0.16f
+            p.color = if (night > 0.3f) withA(WARM[mood], 0.8f * night) else op(layerCol(0x2F7A5C, 0x0E2018, 0.16f))
+            cv.drawRect(x + hw * 0.18f, yb - hh * 0.72f, x + hw * 0.18f + wd2, yb - hh * 0.40f, p)
+            cv.drawRect(x + hw * 0.55f, yb - hh * 0.72f, x + hw * 0.55f + wd2, yb - hh * 0.40f, p)
+        }
+        // chiesa con campanile e cupola maiolicata
+        val tcx = sa + wd * 0.60f
+        if (tcx > -W * 0.1f && tcx < W + W * 0.1f) {
+            val yb = sea0 - H * coastH(0.60f) * 0.62f
+            val tw = W * 0.026f
+            p.color = op(layerCol(0xE6C98C, 0x2A2C46, 0.16f))
+            cv.drawRect(tcx, yb - H * 0.075f, tcx + tw, yb, p)
+            p.color = op(layerCol(0xF3EFE6, 0x2A2C46, 0.16f))
+            cv.drawRect(tcx + tw, yb - H * 0.030f, tcx + tw * 3.2f, yb, p)
+            p.color = op(layerCol(0x7DC09A, 0x1C3A34, 0.16f))
+            rf.set(tcx + tw * 1.15f, yb - H * 0.050f, tcx + tw * 3.05f, yb - H * 0.020f)
+            cv.drawOval(rf, p)
+            p.color = op(layerCol(0xE8D060, 0x5A5030, 0.16f))
+            cv.drawRect(tcx + tw * 2.0f, yb - H * 0.058f, tcx + tw * 2.2f, yb - H * 0.048f, p)
+        }
+        // viadotto ad archi sul mare
+        val vx0 = sa + wd * 0.40f
+        val vx1 = sa + wd * 1.0f
+        if (vx1 > 0f && vx0 < W) {
+            val deck = baseY - H * 0.050f
+            val bot = baseY + H * 0.010f
+            val stone = layerCol(0x8F7F6A, 0x1E2034, 0.12f)
+            val seaC = lerpC(lerpC(0x2E9DB4, 0x0E1D36, night), bot0(), 0.10f)
+            p.color = op(stone)
+            cv.drawRect(vx0, deck, vx1, bot, p)
+            p.color = op(shade(stone, 0.80f))
+            cv.drawRect(vx0, deck, vx1, deck + H * 0.004f, p)
+            val na = 5
+            val sw = (vx1 - vx0) / na
+            for (i in 0 until na) {
+                val ax = vx0 + sw * i + sw * 0.16f
+                val aw = sw * 0.68f
+                val ay = deck + H * 0.014f
+                p.color = op(seaC)
+                cv.drawRect(ax, ay + aw * 0.5f, ax + aw, bot, p)
+                rf.set(ax, ay, ax + aw, ay + aw)
+                cv.drawArc(rf, 180f, 180f, true, p)
+                p.color = op(shade(stone, 0.70f))
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = 2f * dens
+                cv.drawArc(rf, 180f, 180f, false, p)
+                p.style = Paint.Style.FILL
+            }
+        }
+    }
+
+    private fun bot0(): Int = bot
 
     private fun drawSalLayer(cv: Canvas, list: ArrayList<SB>, f: Float, mid: Boolean) {
         val loop = SAL_L * f * W
@@ -1558,7 +1817,8 @@ class SceneRenderer {
         when (b.kind) {
             10 -> salTeatro(cv, sx, bw, yt, base, layerCol(0xE6D8BE, 0x2A2C46, haze))
             11 -> salCampanile(cv, sx, bw, yt, base, layerCol(0xD9C49A, 0x2A2C46, haze))
-            12 -> salCrescent(cv, idx, sx, bw, yt, base, layerCol(0xEFE8DC, 0x2A2C46, haze))
+            12 -> salCrescent(cv, idx, sx, bw, yt, base, layerCol(0xEAE0CA, 0x2A2C46, haze))
+            14 -> salTorre(cv, idx, sx, bw, yt, base, layerCol(0xE4DAC6, 0x2A2C46, haze))
             13 -> salChiesa(cv, sx, bw, yt, base, layerCol(0xE8CFA0, 0x2A2C46, haze))
             else -> {
                 p.color = op(col)
@@ -1596,7 +1856,7 @@ class SceneRenderer {
         }
     }
 
-    private fun salWindows(cv: Canvas, idx: Int, sx: Float, bw: Float, y0: Float, y1: Float, col: Int, cols: Int, ch: Float, mid: Boolean) {
+    private fun salWindows(cv: Canvas, idx: Int, sx: Float, bw: Float, y0: Float, y1: Float, col: Int, cols: Int, ch: Float, mid: Boolean, dense: Boolean = false) {
         val rows = ((y1 - y0) / ch).toInt()
         if (rows < 1 || cols < 1) return
         val cw = bw / cols
@@ -1610,11 +1870,11 @@ class SceneRenderer {
                 val hh = hash(seed, rv, cc)
                 val x0 = sx + cc * cw + cw * 0.30f
                 val yy = y0 + rv * ch + ch * 0.22f
-                if (dayA > 0.02f && hh % 100 < 55) {
+                if (dayA > 0.02f && hh % 100 < (if (dense) 100 else 55)) {
                     p.color = withA(dayCol, dayA)
                     cv.drawRect(x0, yy, x0 + cw * 0.40f, yy + ch * 0.55f, p)
                 }
-                if (litA > 0.02f && hh % 100 < 38) {
+                if (litA > 0.02f && hh % 100 < (if (dense) 52 else 38)) {
                     p.color = withA(WARM[mood], litA)
                     cv.drawRect(x0, yy, x0 + cw * 0.40f, yy + ch * 0.55f, p)
                 }
@@ -1658,28 +1918,6 @@ class SceneRenderer {
         cv.drawRect(sx + bw * 0.49f, yt - bh * 0.09f, sx + bw * 0.51f, yt - bh * 0.04f, p)
     }
 
-    /** Crescent di piazza della Libertà: grande edificio a mezzaluna con i piani e le finestre. */
-    private fun salCrescent(cv: Canvas, idx: Int, sx: Float, bw: Float, yt: Float, base: Float, col: Int) {
-        val bh = base - yt
-        path.reset()
-        path.moveTo(sx, base)
-        path.lineTo(sx, yt + bh * 0.16f)
-        path.quadTo(sx + bw * 0.5f, yt - bh * 0.10f, sx + bw, yt + bh * 0.16f)
-        path.lineTo(sx + bw, base)
-        path.close()
-        p.color = op(col)
-        cv.drawPath(path, p)
-        p.color = op(shade(col, 0.88f))
-        cv.drawRect(sx + bw * 0.90f, yt + bh * 0.20f, sx + bw, base, p)
-        p.color = withA(0x000000, 0.10f)
-        var y = yt + bh * 0.22f
-        while (y < base) {
-            cv.drawRect(sx, y, sx + bw, y + 1.4f * dens, p)
-            y += bh * 0.085f
-        }
-        salWindows(cv, idx, sx, bw, yt + bh * 0.24f, base - bh * 0.03f, col, 22, bh * 0.085f, false)
-    }
-
     /** Teatro Verdi: facciata neoclassica con timpano e colonne. */
     private fun salTeatro(cv: Canvas, sx: Float, bw: Float, yt: Float, base: Float, col: Int) {
         val bh = base - yt
@@ -1720,50 +1958,6 @@ class SceneRenderer {
         rf.set(sx + bw * 0.42f, base - bh * 0.22f, sx + bw * 0.58f, base)
         cv.drawRoundRect(rf, bw * 0.08f, bw * 0.08f, p)
     }
-
-    /** Palme sul lungomare, dietro al muretto: ogni tanto. */
-    private fun drawPalms(cv: Canvas) {
-        val sp = W * 0.41f
-        var k = ffloor((scroll - W * 0.3f) / sp)
-        p.style = Paint.Style.STROKE
-        p.strokeCap = Paint.Cap.ROUND
-        p.shader = null
-        val trunk = op(layerCol(0x7A6650, 0x1E1A1C, 0.05f))
-        val leaf = op(layerCol(0x3E7A48, 0x0F2018, 0.05f))
-        while (true) {
-            val x = k * sp - scroll + ((hash(k, 1, 7) % 100) / 100f) * sp * 0.6f
-            if (x > W + W * 0.3f) break
-            if (hash(k, 2, 9) % 100 < 45) {
-                val ph = H * (0.09f + 0.04f * ((hash(k, 3, 5) % 100) / 100f))
-                val lean = ((hash(k, 4, 1) % 100) / 100f - 0.5f) * W * 0.03f
-                val by = roadY + barH * 0.3f
-                val tx = x + lean + sin(lastT * 0.8f + k) * dens * 1.5f
-                val ty = by - ph
-                p.color = trunk
-                p.strokeWidth = 6f * dens
-                path.reset()
-                path.moveTo(x, by)
-                path.quadTo(x + lean * 0.2f, by - ph * 0.55f, tx, ty)
-                cv.drawPath(path, p)
-                p.color = leaf
-                p.strokeWidth = 3.6f * dens
-                val fl = H * 0.055f
-                for (j in 0 until 9) {
-                    val ang = PIF * (0.08f + 0.84f * j / 8f)
-                    val ex = tx + cos(ang) * fl
-                    val ey = ty - sin(ang) * fl * 0.55f + abs(cos(ang)) * fl * 0.5f
-                    path.reset()
-                    path.moveTo(tx, ty)
-                    path.quadTo(tx + cos(ang) * fl * 0.5f, ty - sin(ang) * fl * 0.75f, ex, ey)
-                    cv.drawPath(path, p)
-                }
-            }
-            k++
-        }
-        p.style = Paint.Style.FILL
-    }
-
-    private fun ffloor(v: Float): Int = Math.floor(v.toDouble()).toInt()
 
     /** Muretto in mattoni con cappello di granito, pilastri e ringhiera verde (lungomare). */
     private fun drawSeawall(cv: Canvas) {
@@ -1884,10 +2078,156 @@ class SceneRenderer {
         p.xfermode = null
     }
 
-    /** Festone di luci tra il lampione che parte da (hx, hy) e il successivo, a distanza sp. */
-    private fun luceGarland(cv: Canvas, hx: Float, hy: Float, sp: Float, k: Int) {
-        val sag = H * 0.035f
+    /** Crescent di piazza della Libertà: grande edificio basso a mezzaluna con porticato e file di finestre. */
+    private fun salCrescent(cv: Canvas, idx: Int, sx: Float, bw: Float, yt: Float, base: Float, col: Int) {
+        val bh = base - yt
+        path.reset()
+        path.moveTo(sx, base)
+        path.lineTo(sx, yt + bh * 0.06f)
+        path.quadTo(sx + bw * 0.5f, yt - bh * 0.04f, sx + bw, yt + bh * 0.06f)
+        path.lineTo(sx + bw, base)
+        path.close()
+        p.color = op(col)
+        cv.drawPath(path, p)
+        // piano terra a porticato: vetrate scure e colonne
+        val gy = base - bh * 0.20f
+        p.color = op(shade(col, 0.42f))
+        cv.drawRect(sx, gy, sx + bw, base, p)
+        p.color = op(lerpC(col, 0xFFFFFF, 0.15f))
+        var cxp = sx + bw * 0.01f
+        while (cxp < sx + bw) {
+            cv.drawRect(cxp, gy, cxp + bw * 0.006f, base, p)
+            cxp += bw * 0.032f
+        }
+        // varco centrale
+        p.color = op(shade(col, 0.30f))
+        cv.drawRect(sx + bw * 0.47f, yt + bh * 0.06f, sx + bw * 0.53f, base, p)
+        // fasce dei piani e lato destro in ombra
+        p.color = withA(0x000000, 0.10f)
+        var y = yt + bh * 0.10f
+        while (y < gy) {
+            cv.drawRect(sx, y, sx + bw, y + 1.4f * dens, p)
+            y += bh * 0.14f
+        }
+        p.color = op(shade(col, 0.90f))
+        cv.drawRect(sx + bw * 0.94f, yt + bh * 0.08f, sx + bw, gy, p)
+        salWindows(cv, idx, sx, bw, yt + bh * 0.11f, gy - bh * 0.01f, col, 40, bh * 0.14f, false, true)
+    }
+
+    /** Torre in cemento chiaro accanto al Crescent. */
+    private fun salTorre(cv: Canvas, idx: Int, sx: Float, bw: Float, yt: Float, base: Float, col: Int) {
+        val bh = base - yt
+        p.color = op(col)
+        cv.drawRect(sx, yt, sx + bw, base, p)
+        p.color = op(shade(col, 0.86f))
+        cv.drawRect(sx + bw * 0.8f, yt, sx + bw, base, p)
+        p.color = op(shade(col, 0.70f))
+        cv.drawRect(sx - bw * 0.08f, yt - bh * 0.03f, sx + bw * 1.08f, yt, p)
+        salWindows(cv, idx, sx + bw * 0.1f, bw * 0.7f, yt + bh * 0.06f, base - bh * 0.05f, col, 3, bh * 0.07f, false, true)
+    }
+
+    /** Palma: fusto rastremato con anelli e chioma di foglie piene. */
+    private fun drawPalm(cv: Canvas, x: Float, h: Float, hs: Int, m: Int) {
+        val byy = roadY + barH * 0.3f
+        val lean = (((hs shr 3) % 100) / 100f - 0.5f) * W * 0.025f
+        val tx = x + lean + sin(lastT * 0.8f + m) * dens * 1.5f
+        val ty = byy - h
+        val qx = x + lean * 0.2f
+        val qy = byy - h * 0.55f
+        val trunk = op(layerCol(0x7A6650, 0x1E1A1C, 0.05f))
+        val leaf = op(layerCol(0x4C8A52, 0x12281C, 0.05f))
+        val leaf2 = op(layerCol(0x356B3F, 0x0C1E14, 0.05f))
+        p.style = Paint.Style.FILL
+        p.shader = null
         p.xfermode = null
+        path.reset()
+        path.moveTo(x - 5.5f * dens, byy)
+        path.quadTo(qx - 3.5f * dens, qy, tx - 3f * dens, ty)
+        path.lineTo(tx + 3f * dens, ty)
+        path.quadTo(qx + 3.5f * dens, qy, x + 5.5f * dens, byy)
+        path.close()
+        p.color = trunk
+        cv.drawPath(path, p)
+        // anelli del fusto
+        p.color = withA(0x000000, 0.22f)
+        for (r in 1..8) {
+            val t = r / 9f
+            val xr = (1f - t) * (1f - t) * x + 2f * t * (1f - t) * qx + t * t * tx
+            val yr = (1f - t) * (1f - t) * byy + 2f * t * (1f - t) * qy + t * t * ty
+            cv.drawRect(xr - 4f * dens, yr, xr + 4f * dens, yr + 1.3f * dens, p)
+        }
+        // chioma
+        val fl = H * 0.062f
+        for (j in 0 until 11) {
+            val an = PIF * (0.03f + 0.94f * j / 10f)
+            val ca = cos(an)
+            val sa = sin(an)
+            val ex = tx + ca * fl
+            val ey = ty - sa * fl * 0.55f + abs(ca) * fl * 0.45f
+            val qxl = tx + ca * fl * 0.55f
+            val qyl = ty - sa * fl * 0.85f
+            val wd = fl * 0.11f
+            path.reset()
+            path.moveTo(tx, ty)
+            path.quadTo(qxl, qyl - wd, ex, ey)
+            path.quadTo(qxl, qyl + wd * 1.4f, tx, ty)
+            p.color = if (j % 2 == 0) leaf else leaf2
+            cv.drawPath(path, p)
+        }
+        p.color = op(layerCol(0x6B4A2C, 0x1A120C, 0.05f))
+        cv.drawCircle(tx - 3f * dens, ty + 4f * dens, 3f * dens, p)
+        cv.drawCircle(tx + 3f * dens, ty + 4f * dens, 3f * dens, p)
+    }
+
+    /** Albero tondo (agrumi) del centro, con le lucine di sera. */
+    private fun drawRoundTree(cv: Canvas, x: Float, h: Float, hs: Int, m: Int) {
+        val byy = roadY + barH * 0.3f
+        p.style = Paint.Style.FILL
+        p.shader = null
+        p.xfermode = null
+        p.color = op(layerCol(0x7A6650, 0x1E1A1C, 0.05f))
+        cv.drawRect(x - 3f * dens, byy - h * 0.5f, x + 3f * dens, byy, p)
+        val r = h * 0.36f
+        val cy = byy - h * 0.72f
+        p.color = op(layerCol(0x3E7A3C, 0x0F2018, 0.05f))
+        cv.drawCircle(x, cy, r, p)
+        p.color = op(layerCol(0x4F9048, 0x143020, 0.05f))
+        cv.drawCircle(x - r * 0.2f, cy - r * 0.25f, r * 0.7f, p)
+        if (lampOn > 0.15f) {
+            p.xfermode = Gfx.ADD
+            for (i in 0 until 12) {
+                val an = i * 0.52f + (hs % 7)
+                val rr = r * (0.35f + 0.55f * (((i * 37 + hs) % 10) / 10f))
+                val c = if (i % 2 == 0) 0xFFE8B0 else 0xBFD8FF
+                p.color = withA(c, lampOn * (0.55f + 0.45f * sin(lastT * 2.5f + i + m)))
+                cv.drawCircle(x + cos(an) * rr, cy + sin(an) * rr, 1.8f * dens, p)
+            }
+            p.xfermode = null
+        }
+    }
+
+    /** Palme (o alberi tondi nel centro) equidistanti: una a metà tra due lampioni. */
+    private fun drawPalms(cv: Canvas) {
+        val sp = W * 0.53f
+        val x0 = fmod(-scroll + W * 0.04f, sp)
+        var k = -1
+        while (k * sp + x0 < W + sp) {
+            val x = x0 + k * sp + sp * 0.5f
+            val wx = x + scroll
+            val m = Math.round((wx - W * 0.04f - sp * 0.5f) / sp)
+            val ph = salPh(wx)
+            val hs = hash(m, 3, 5)
+            val h = H * (0.095f + 0.025f * ((hs % 100) / 100f))
+            if (ph >= P2A && ph <= P2B) drawRoundTree(cv, x, h, hs, m) else drawPalm(cv, x, h, hs, m)
+            k++
+        }
+    }
+
+    /** Luci d'Artista: filo con lampadine tra due lampioni e, nel centro, tende luminose, globi dorati e dischi. */
+    private fun luceGarland(cv: Canvas, hx: Float, hy: Float, sp: Float, k: Int, rich: Boolean) {
+        val sag = H * 0.030f
+        p.xfermode = null
+        p.shader = null
         p.style = Paint.Style.STROKE
         p.strokeWidth = 1.2f * dens
         p.color = withA(0x000000, 0.30f * lampOn)
@@ -1897,24 +2237,58 @@ class SceneRenderer {
         cv.drawPath(path, p)
         p.style = Paint.Style.FILL
         p.xfermode = Gfx.ADD
-        for (j in 1..9) {
-            val t = j / 10f
+        for (j in 1..12) {
+            val t = j / 13f
             val x = hx + sp * t
             val y = hy + sag * 4f * t * (1f - t)
             val c = when ((j + k) % 3) { 0 -> 0xFFE8B0; 1 -> 0x9CC8FF; else -> 0xFFA8D0 }
             val a = lampOn * (0.6f + 0.4f * sin(lastT * 3f + k + j))
             p.shader = null
             p.color = withA(c, 0.95f * a)
-            cv.drawCircle(x, y, 2.6f * dens, p)
-            p.color = OPAQUE
-            p.shader = RadialGradient(x, y, 9f * dens, withA(c, 0.35f * a), withA(c, 0f), Shader.TileMode.CLAMP)
-            cv.drawCircle(x, y, 9f * dens, p)
+            cv.drawCircle(x, y, 2.2f * dens, p)
+        }
+        if (rich) {
+            for (mm in 1..3) {
+                val t = mm / 4f
+                val x = hx + sp * t
+                val y = hy + sag * 4f * t * (1f - t)
+                val a = lampOn * (0.75f + 0.25f * sin(lastT * 2f + k + mm))
+                when ((k + mm) % 3) {
+                    0 -> for (b in 0 until 6) {
+                        val byy = y + b * H * 0.0075f
+                        p.shader = null
+                        p.color = withA(0xDDEBFF, 0.95f * a)
+                        cv.drawCircle(x, byy, 2f * dens, p)
+                        p.color = OPAQUE
+                        p.shader = RadialGradient(x, byy, 7f * dens, withA(0xBFD8FF, 0.30f * a), withA(0xBFD8FF, 0f), Shader.TileMode.CLAMP)
+                        cv.drawCircle(x, byy, 7f * dens, p)
+                    }
+                    1 -> {
+                        val r = H * 0.016f
+                        p.color = OPAQUE
+                        p.shader = RadialGradient(x, y + r, r * 2.4f, withA(0xFFC850, 0.80f * a), withA(0xFFC850, 0f), Shader.TileMode.CLAMP)
+                        cv.drawCircle(x, y + r, r * 2.4f, p)
+                        p.shader = null
+                        p.color = withA(0xFFE9A8, 0.85f * a)
+                        cv.drawCircle(x, y + r, r * 0.75f, p)
+                    }
+                    else -> {
+                        val r = H * 0.013f
+                        p.color = OPAQUE
+                        p.shader = RadialGradient(x, y + r, r * 2.2f, withA(0x9CC8FF, 0.60f * a), withA(0x9CC8FF, 0f), Shader.TileMode.CLAMP)
+                        cv.drawCircle(x, y + r, r * 2.2f, p)
+                        p.shader = null
+                        p.color = withA(0xEAF4FF, 0.90f * a)
+                        cv.drawCircle(x, y + r, r * 0.55f, p)
+                    }
+                }
+            }
         }
         p.shader = null
         p.xfermode = null
     }
 
-    private fun salLamp(cv: Canvas, lx: Float, ty: Float, hy: Float) {
+    private fun salLamp(cv: Canvas, lx: Float, ty: Float, hy: Float, luci: Boolean) {
         p.style = Paint.Style.FILL
         p.shader = null
         p.xfermode = null
@@ -1938,5 +2312,7 @@ class SceneRenderer {
         path.close()
         cv.drawPath(path, p)
         cv.drawRect(lx - 2f * dens, hy + 7f * dens, lx + 2f * dens, hy + 11f * dens, p)
+        // fiocco di neve luminoso sul lampione (Luci d'Artista)
+        if (luci && lampOn > 0.15f) luceFig(cv, lx, hy - H * 0.034f, H * 0.020f, 3, 0)
     }
 }
