@@ -21,7 +21,7 @@ import kotlin.math.sin
  * Misure in frazioni di u (lunghezza del veicolo), y negativa = verso l'alto.
  */
 object Cars {
-    val NAMES = arrayOf("SUV del deserto", "Supercar", "Utilitaria", "GT2")
+    val NAMES = arrayOf("SUV del deserto", "Supercar", "Utilitaria", "GT2", "Cavallino", "Beast")
     val COLOR_NAMES = arrayOf("Bianco", "Nero", "Argento", "Rosso", "Arancio", "Giallo", "Verde", "Blu", "Viola")
     val COLORS = intArrayOf(
         0xF2F2F2, 0x1C1C22, 0xB0B6BF, 0xD32F2F, 0xF57C00,
@@ -57,7 +57,7 @@ object Cars {
     private val SUV_PATH: Path by lazy { unitPath(SUV_BODY) }
 
     /**
-     * type: 0 = SUV, 1 = Supercar, 2 = Utilitaria, 3 = GT2 (sempre rossa).
+     * type: 0 = SUV, 1 = Supercar, 2 = Utilitaria, 3 = GT2 (sempre rossa), 4 = Cavallino (sempre rossa), 5 = Beast (sempre gialla).
      * dist = distanza percorsa in pixel (fa girare le ruote), nt = quanto è buio, lt = intensità luci.
      * lamps/lampN/lampOn: posizione (in u, relativa al centro dell'auto) dei lampioni vicini e quanto sono accesi:
      * quando un lampione passa sopra l'auto, la carrozzeria viene illuminata.
@@ -81,6 +81,8 @@ object Cars {
             1 -> hyper(cv, p, path, u, body, nt, lt, dist)
             2 -> hatch(cv, p, path, u, body, nt, lt, dist)
             3 -> gt2(cv, p, path, u, nt, lt, dist) // sempre rossa: ignora il colore scelto
+            4 -> traced(cv, p, path, u, CavallinoArt, nt, lt, dist, 0.64f)
+            5 -> traced(cv, p, path, u, BeastArt, nt, lt, dist, 0.56f)
             else -> suv(cv, p, path, u, body, nt, lt, dist) // fallback sicuro
         }
         p.style = Paint.Style.FILL
@@ -577,6 +579,129 @@ object Cars {
         rrect(cv, p, u, GT2Art.gx(2182f), GT2Art.gy(506f), GT2Art.gx(2224f), GT2Art.gy(536f), 0.006f)
         p.style = Paint.Style.FILL
         bloom(cv, p, u, lt, fx, fy, rx, ry)
+    }
+
+
+    // ---------- Cavallino e Beast (vettorializzate da illustrazioni, colore fisso) ----------
+    const val CAVALLINO = 4
+    const val BEAST = 5
+
+    /** Auto con colore fisso (ignorano la scelta del colore) e descrizione per il menu. */
+    fun fixedColorLabel(type: Int): String? = when (type) {
+        GT2 -> "Colore: rosso (fisso)"
+        CAVALLINO -> "Colore: rosso (fisso)"
+        BEAST -> "Colore: giallo (fisso)"
+        else -> null
+    }
+
+    private fun tracedColor(rgb: Int, kind: Int, nt: Float): Int {
+        val c = when (kind) {
+            0 -> shade(rgb, 1f - 0.40f * nt)
+            1 -> lerpC(rgb, 0x39424C, 0.75f * nt)
+            else -> shade(rgb, 1f - 0.30f * nt)
+        }
+        return c or OPAQUE
+    }
+
+    private val spokePath = Path()
+
+    /** Ruota del Cavallino: gomma grigia, cerchio argento a 5 razze a stella (girano), mozzo grigio. */
+    private fun wheelCav(cv: Canvas, p: Paint, x: Float, y: Float, rt: Float, ang: Float, nt: Float) {
+        p.style = Paint.Style.FILL
+        p.shader = null
+        p.color = lerpC(0x47474C, 0x242428, nt) or OPAQUE
+        cv.drawCircle(x, y, rt, p)
+        stroke(p, rt * 0.025f, 0xFF0A0708.toInt())
+        cv.drawCircle(x, y, rt * 0.99f, p)
+        val rr = rt * 0.80f
+        fill(p, lerpC(0xE8E8EA, 0x8E8E92, nt) or OPAQUE)
+        cv.drawCircle(x, y, rr, p)
+        fill(p, lerpC(0x2B2B30, 0x151518, nt) or OPAQUE)
+        cv.drawCircle(x, y, rr * 0.86f, p)
+        fill(p, lerpC(0xDADADD, 0x84848A, nt) or OPAQUE)
+        for (k in 0 until 5) {
+            val a = ang + k * 1.2566371f
+            spokePath.reset()
+            spokePath.moveTo(x + cos(a - 0.50f) * rr * 0.12f, y + sin(a - 0.50f) * rr * 0.12f)
+            spokePath.lineTo(x + cos(a - 0.20f) * rr * 0.88f, y + sin(a - 0.20f) * rr * 0.88f)
+            spokePath.lineTo(x + cos(a + 0.20f) * rr * 0.88f, y + sin(a + 0.20f) * rr * 0.88f)
+            spokePath.lineTo(x + cos(a + 0.50f) * rr * 0.12f, y + sin(a + 0.50f) * rr * 0.12f)
+            spokePath.close()
+            cv.drawPath(spokePath, p)
+        }
+        stroke(p, rr * 0.03f, 0xFF1A1A1E.toInt())
+        cv.drawCircle(x, y, rr * 0.99f, p)
+        fill(p, lerpC(0xA9A9AE, 0x66666B, nt) or OPAQUE)
+        cv.drawCircle(x, y, rr * 0.27f, p)
+        fill(p, lerpC(0x55555A, 0x2E2E32, nt) or OPAQUE)
+        cv.drawCircle(x, y, rr * 0.10f, p)
+        p.style = Paint.Style.FILL
+    }
+
+    /** Ruota della Beast: gomma nera, cerchio scuro con tante razze sottili grigie (girano), mozzo giallo. */
+    private fun wheelBeast(cv: Canvas, p: Paint, x: Float, y: Float, rt: Float, ang: Float, nt: Float) {
+        p.style = Paint.Style.FILL
+        p.shader = null
+        p.color = 0xFF0C0C0F.toInt()
+        cv.drawCircle(x, y, rt, p)
+        stroke(p, rt * 0.04f, lerpC(0x4A4A52, 0x26262C, nt) or OPAQUE)
+        cv.drawCircle(x, y, rt * 0.93f, p)
+        fill(p, 0xFF1B1B1F.toInt())
+        cv.drawCircle(x, y, rt * 0.84f, p)
+        stroke(p, rt * 0.028f, lerpC(0x7A7A82, 0x44444A, nt) or OPAQUE)
+        for (i in 0 until 20) {
+            val a = ang + i * 0.31415927f
+            val b = a - 0.22f
+            cv.drawLine(x + cos(a) * rt * 0.14f, y + sin(a) * rt * 0.14f, x + cos(b) * rt * 0.80f, y + sin(b) * rt * 0.80f, p)
+        }
+        stroke(p, rt * 0.05f, lerpC(0x5C5C64, 0x34343A, nt) or OPAQUE)
+        cv.drawCircle(x, y, rt * 0.81f, p)
+        fill(p, 0xFF2A2A30.toInt())
+        cv.drawCircle(x, y, rt * 0.13f, p)
+        fill(p, lerpC(0xE6C81E, 0x8A7A14, nt) or OPAQUE)
+        cv.drawCircle(x, y, rt * 0.085f, p)
+        p.style = Paint.Style.FILL
+    }
+
+    /** Auto vettorializzata (TracedArt): luce fari sotto, sagoma + zone di colore, luci sul corpo, ruote, fari/fanali, bagliore. */
+    private fun traced(
+        cv: Canvas, p: Paint, path: Path, u: Float, art: TracedArt, nt: Float, lt: Float, dist: Float, shadowW: Float
+    ) {
+        glow(cv, p, path, u, lt, art.fx, art.fy, art.rx, art.ry, dist, art.nose)
+        groundShadow(cv, p, u, shadowW)
+        cv.save()
+        cv.scale(u, u)
+        p.style = Paint.Style.FILL
+        p.shader = null
+        p.color = tracedColor(art.silRgb, 0, nt)
+        cv.drawPath(art.sil, p)
+        for (i in art.layers.indices) {
+            p.color = tracedColor(art.layerRgb[i], art.layerKind[i], nt)
+            cv.drawPath(art.layers[i], p)
+        }
+        cv.restore()
+        p.style = Paint.Style.FILL
+        p.shader = null
+        lampLight(cv, p, u, art.sil)
+        bodyLight(cv, p, u, lt, art.sil, art.fx, art.fy, art.rx, art.ry)
+        // ruote (centro e raggio in u, angolo dalla distanza percorsa)
+        val beast = art === BeastArt
+        val ra = dist / (art.rearR * u)
+        val fa = dist / (art.frontR * u)
+        if (beast) {
+            wheelBeast(cv, p, art.rearX * u, art.rearY * u, art.rearR * u, ra, nt)
+            wheelBeast(cv, p, art.frontX * u, art.frontY * u, art.frontR * u, fa, nt)
+        } else {
+            wheelCav(cv, p, art.rearX * u, art.rearY * u, art.rearR * u, ra, nt)
+            wheelCav(cv, p, art.frontX * u, art.frontY * u, art.frontR * u, fa, nt)
+        }
+        // fanale e faro (si accendono con le luci)
+        fill(p, lerpC(0xB02840, 0xFF4A70, lt) or OPAQUE)
+        rrect(cv, p, u, art.rx - 0.012f, art.ry - 0.020f, art.rx + 0.012f, art.ry + 0.020f, 0.005f)
+        fill(p, withA(lerpC(0xDCE4EE, 0xFFFFFF, lt), 0.30f + 0.70f * lt))
+        rrect(cv, p, u, art.fx - 0.030f, art.fy - 0.012f, art.fx + 0.020f, art.fy + 0.012f, 0.006f)
+        p.style = Paint.Style.FILL
+        bloom(cv, p, u, lt, art.fx, art.fy, art.rx, art.ry)
     }
 
     // ---------- SUV ----------

@@ -261,9 +261,30 @@ class MainActivity : Activity() {
         return t
     }
 
+    // posizione orizzontale delle file di chip: render() ricostruisce tutta la schermata, quindi la salviamo e la ripristiniamo
+    private val hsViews = LinkedHashMap<String, HorizontalScrollView>()
+    private val hsX = HashMap<String, Int>()
+
+    private fun keepHScroll(key: String, hs: HorizontalScrollView) {
+        hsViews[key] = hs
+        val x = hsX[key] ?: 0
+        if (x > 0) {
+            // si ripristina appena la fila è stata misurata (post() sarebbe troppo presto: la larghezza sarebbe ancora 0)
+            hs.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+                override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or2: Int, ob: Int) {
+                    val child = hs.getChildAt(0) ?: return
+                    if (child.width <= 0) return
+                    hs.removeOnLayoutChangeListener(this)
+                    hs.scrollTo(x, 0)
+                }
+            })
+        }
+    }
+
     private fun chips(parent: LinearLayout, labels: List<String>, sel: Int, onPick: (Int) -> Unit) {
         val hs = HorizontalScrollView(this)
         hs.isHorizontalScrollBarEnabled = false
+        keepHScroll(labels.joinToString("|"), hs)
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
         for (i in labels.indices) {
@@ -318,6 +339,7 @@ class MainActivity : Activity() {
     private fun colorDots(parent: LinearLayout, sel: Int, onPick: (Int) -> Unit) {
         val hs = HorizontalScrollView(this)
         hs.isHorizontalScrollBarEnabled = false
+        keepHScroll("colori", hs)
         val row = LinearLayout(this)
         row.orientation = LinearLayout.HORIZONTAL
         for (i in Cars.COLORS.indices) {
@@ -342,6 +364,8 @@ class MainActivity : Activity() {
 
     private fun render() {
         val y = scroll.scrollY
+        for ((k, v) in hsViews) hsX[k] = v.scrollX
+        hsViews.clear()
         cfg = Prefs.load(this)
         preview.cfg = cfg
         container.removeAllViews()
@@ -426,8 +450,9 @@ class MainActivity : Activity() {
             put { putInt("carId", i) }
             render()
         }
-        if (c.car == Cars.GT2) {
-            label(car, "Colore: rosso (fisso)")
+        val fixedLbl = Cars.fixedColorLabel(c.car)
+        if (fixedLbl != null) {
+            label(car, fixedLbl)
         } else {
             label(car, "Colore")
             colorDots(car, c.carColor) { i ->
