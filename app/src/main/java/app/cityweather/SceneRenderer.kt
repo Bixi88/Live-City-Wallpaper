@@ -998,7 +998,7 @@ class SceneRenderer {
             val lx = x0 + k * sp
             val hx = lx + arm
             val hy = ty + 8f * dens
-            if (sal && lampOn > 0.05f && salInCity(lx + scroll) && salInCity(lx + sp + scroll)) luceGarland(cv, hx, hy, sp, k, salInLuci(lx + scroll))
+            if (sal && luciA() > 0.05f && salInCity(lx + scroll) && salInCity(lx + sp + scroll)) luceGarland(cv, hx, hy, sp, k, salInLuci(lx + scroll))
             if (lampOn > 0.05f) {
                 p.xfermode = Gfx.ADD
                 p.style = Paint.Style.FILL
@@ -1271,6 +1271,9 @@ class SceneRenderer {
         genWin(out, rnd, 0.14f, P3A, P3B, 0.035f, 0.07f, 0.05f, 0.11f, any, emptyArray<LM>())
         out
     }
+
+    /** Intensità delle Luci d'Artista: spente di giorno, accese solo quando è davvero notte. */
+    private fun luciA(): Float = ((night - 0.3f) / 0.5f).coerceIn(0f, 1f)
 
     private fun salPh(worldX: Float): Float = fmod(worldX, SAL_L * W) / (SAL_L * W)
 
@@ -1561,7 +1564,7 @@ class SceneRenderer {
     /** Profilo della montagna del Castello (0 = livello dell'orizzonte): cima piatta dove sta il castello, al centro. */
     private fun hillY(yHor: Float, t: Float): Float {
         val s = sin(t * PIF).coerceAtLeast(0f)
-        val v = min(powf(s, 0.85f), 0.90f)
+        val v = powf(s, 0.62f)
         return yHor - H * 0.26f * v
     }
 
@@ -1617,12 +1620,12 @@ class SceneRenderer {
         val cx = sa + wd * 0.5f
         if (cx < -W * 0.3f || cx > W * 1.3f) return
         val yb = hillY(yHor, 0.5f) + H * 0.003f
-        val stone = lerpC(layerCol(0xCDBB9C, 0x2A2E48, 0.18f), 0xF0CE78, night * 0.85f)
+        val stone = lerpC(layerCol(0xCDBB9C, 0x2A2E48, 0.18f), 0xF4D26A, night * 0.92f)
         val stone2 = shade(stone, 0.84f)
         val cw = W * 0.13f
         // base di roccia
         p.color = op(shade(stone, 0.72f))
-        cv.drawRect(cx - cw * 0.55f, yb, cx + cw * 0.55f, yb + H * 0.014f, p)
+        cv.drawRect(cx - cw * 0.55f, yb, cx + cw * 0.55f, yb + H * 0.026f, p)
         // mura con i merli
         p.color = op(stone)
         cv.drawRect(cx - cw * 0.5f, yb - H * 0.018f, cx + cw * 0.5f, yb + H * 0.004f, p)
@@ -1650,29 +1653,20 @@ class SceneRenderer {
             cv.drawRect(kx, yb - H * 0.054f, kx + 3f * dens, yb - H * 0.050f, p)
             kx += 6f * dens
         }
-        // feritoie (di notte illuminate)
-        p.color = if (night > 0.3f) withA(0xFFF2B0, 0.95f) else op(shade(stone, 0.40f))
-        cv.drawRect(cx - W * 0.018f, yb - H * 0.040f, cx - W * 0.015f, yb - H * 0.032f, p)
-        cv.drawRect(cx + W * 0.002f, yb - H * 0.040f, cx + W * 0.005f, yb - H * 0.032f, p)
-        cv.drawRect(cx + cw * 0.18f, yb - H * 0.013f, cx + cw * 0.18f + 3f * dens, yb - H * 0.006f, p)
-        cv.drawRect(cx - cw * 0.25f, yb - H * 0.013f, cx - cw * 0.25f + 3f * dens, yb - H * 0.006f, p)
-        if (night > 0.2f) {
-            // faro di luce e bagliore caldo: il castello è illuminato come nella foto
-            p.xfermode = Gfx.ADD
-            p.color = OPAQUE
-            p.shader = RadialGradient(cx, yb - H * 0.02f, W * 0.20f, withA(0xFFD890, 0.42f * night), withA(0xFFD890, 0f), Shader.TileMode.CLAMP)
-            cv.drawCircle(cx, yb - H * 0.02f, W * 0.20f, p)
-            p.shader = RadialGradient(rtx, yb - H * 0.046f, W * 0.05f, withA(0xFFFFFF, 0.90f * night), withA(0xFFFFFF, 0f), Shader.TileMode.CLAMP)
-            cv.drawCircle(rtx, yb - H * 0.046f, W * 0.05f, p)
-            p.shader = null
-            p.color = withA(0xFFF2B0, 0.85f * night)
-            var lx2 = cx - cw * 0.45f
-            while (lx2 < cx + cw * 0.45f) {
-                cv.drawCircle(lx2, yb - H * 0.012f, 1.6f * dens, p)
-                lx2 += cw * 0.18f
-            }
-            p.xfermode = null
+        // finestre e feritoie: visibili di giorno e di notte (il castello è tutto illuminato, le finestre restano scure)
+        p.color = op(shade(stone, 0.40f))
+        for (q in 0 until 3) {
+            val wx = cx - W * 0.026f + q * W * 0.011f
+            cv.drawRect(wx, yb - H * 0.041f, wx + 3.2f * dens, yb - H * 0.033f, p)
+            rf.set(wx, yb - H * 0.0445f, wx + 3.2f * dens, yb - H * 0.0385f)
+            cv.drawOval(rf, p)
         }
+        for (q in 0 until 5) {
+            val wx = cx - cw * 0.42f + q * cw * 0.20f
+            cv.drawRect(wx, yb - H * 0.0135f, wx + 3f * dens, yb - H * 0.0055f, p)
+        }
+        cv.drawRect(rtx + tws * 0.42f, yb - H * 0.030f, rtx + tws * 0.58f, yb - H * 0.016f, p)
+        cv.drawRect(cx + cw * 0.5f - tws * 0.35f, yb - H * 0.026f, cx + cw * 0.5f - tws * 0.18f, yb - H * 0.014f, p)
     }
 
     /** Ruota panoramica sul lungomare, dietro al Crescent. */
@@ -1686,7 +1680,8 @@ class SceneRenderer {
     }
 
     private fun coastH(t: Float): Float {
-        return if (t < 0.55f) 0.28f * sstep(t / 0.30f) else 0.28f * (1f - sstep((t - 0.55f) / 0.25f))
+        val u = (t / 0.9f).coerceIn(0f, 1f)
+        return 0.28f * powf(sin(u * PIF).coerceAtLeast(0f), 0.6f)
     }
 
     /** Costiera: scogliera con case a terrazze, chiesa con cupola maiolicata e viadotto ad archi sul mare. */
@@ -1839,11 +1834,11 @@ class SceneRenderer {
         p.style = Paint.Style.FILL
         p.shader = null
         when (b.kind) {
-            10 -> salTeatro(cv, sx, bw, yt, base, layerCol(0xE6D8BE, 0x2A2C46, haze))
-            11 -> salCampanile(cv, sx, bw, yt, base, layerCol(0xD9C49A, 0x2A2C46, haze))
-            12 -> salCrescent(cv, idx, sx, bw, yt, base, layerCol(0xEAE0CA, 0x2A2C46, haze))
-            14 -> salTorre(cv, idx, sx, bw, yt, base, layerCol(0xE4DAC6, 0x2A2C46, haze))
-            13 -> salChiesa(cv, sx, bw, yt, base, layerCol(0xE8CFA0, 0x2A2C46, haze))
+            10 -> salTeatro(cv, sx, bw, yt, base, lerpC(layerCol(0xE6D8BE, 0x2A2C46, haze), 0xE8C878, night * 0.22f))
+            11 -> salCampanile(cv, sx, bw, yt, base, lerpC(layerCol(0xD9C49A, 0x2A2C46, haze), 0xE8C878, night * 0.22f))
+            12 -> salCrescent(cv, idx, sx, bw, yt, base, lerpC(layerCol(0xEAE0CA, 0x2A2C46, haze), 0xE8C878, night * 0.22f))
+            14 -> salTorre(cv, idx, sx, bw, yt, base, lerpC(layerCol(0xE4DAC6, 0x2A2C46, haze), 0xE8C878, night * 0.22f))
+            13 -> salChiesa(cv, sx, bw, yt, base, lerpC(layerCol(0xE8CFA0, 0x2A2C46, haze), 0xE8C878, night * 0.22f))
             else -> {
                 p.color = op(col)
                 cv.drawRect(sx, yt, sx + bw, base, p)
@@ -1867,16 +1862,10 @@ class SceneRenderer {
                 }
                 val cols = max(2, (bw / (W * 0.024f)).toInt())
                 salWindows(cv, idx, sx, bw, yt + H * 0.008f, base - H * 0.03f, col, cols, H * (if (mid) 0.0095f else 0.0125f), mid)
-                if (!mid && lampOn > 0.15f && hash(idx, 77, 3) % 5 == 0) {
+                if (!mid && luciA() > 0.05f && hash(idx, 77, 3) % 5 == 0) {
                     luceFig(cv, sx + bw * 0.5f, yt + bh * 0.45f, min(bw * 0.4f, H * 0.03f), hash(idx, 78, 3) % 4, idx)
                 }
             }
-        }
-        if (b.kind >= 10 && night > 0.2f) {
-            p.xfermode = Gfx.ADD
-            p.color = withA(0xFFD890, 0.13f * night)
-            cv.drawRect(sx, yt, sx + bw, base, p)
-            p.xfermode = null
         }
     }
 
@@ -2063,7 +2052,7 @@ class SceneRenderer {
 
     /** Luci d'Artista: festoni tra i lampioni e figure luminose sui palazzi. */
     private fun luceFig(cv: Canvas, cx: Float, cy: Float, r: Float, type: Int, idx: Int) {
-        val a = lampOn * (0.75f + 0.25f * sin(lastT * 2f + idx))
+        val a = luciA() * (0.75f + 0.25f * sin(lastT * 2f + idx))
         val c = when (type) { 0 -> 0xFFE8B0; 1 -> 0x9CC8FF; 2 -> 0xFFA8D0; else -> 0xB8FFE0 }
         p.xfermode = Gfx.ADD
         p.shader = RadialGradient(cx, cy, r * 2.6f, withA(c, 0.30f * a), withA(c, 0f), Shader.TileMode.CLAMP)
@@ -2187,13 +2176,13 @@ class SceneRenderer {
         cv.drawCircle(x, cy, r, p)
         p.color = op(layerCol(0x4F9048, 0x143020, 0.05f))
         cv.drawCircle(x - r * 0.2f, cy - r * 0.25f, r * 0.7f, p)
-        if (lampOn > 0.15f) {
+        if (luciA() > 0.05f) {
             p.xfermode = Gfx.ADD
             for (i in 0 until 12) {
                 val an = i * 0.52f + (hs % 7)
                 val rr = r * (0.35f + 0.55f * (((i * 37 + hs) % 10) / 10f))
                 val c = if (i % 2 == 0) 0xFFE8B0 else 0xBFD8FF
-                p.color = withA(c, lampOn * (0.55f + 0.45f * sin(lastT * 2.5f + i + m)))
+                p.color = withA(c, luciA() * (0.55f + 0.45f * sin(lastT * 2.5f + i + m)))
                 cv.drawCircle(x + cos(an) * rr, cy + sin(an) * rr, 1.8f * dens, p)
             }
             p.xfermode = null
@@ -2224,7 +2213,7 @@ class SceneRenderer {
         p.shader = null
         p.style = Paint.Style.STROKE
         p.strokeWidth = 1.2f * dens
-        p.color = withA(0x000000, 0.30f * lampOn)
+        p.color = withA(0x000000, 0.30f * luciA())
         path.reset()
         path.moveTo(hx, hy)
         path.quadTo(hx + sp * 0.5f, hy + 2f * sag, hx + sp, hy)
@@ -2236,7 +2225,7 @@ class SceneRenderer {
             val x = hx + sp * t
             val y = hy + sag * 4f * t * (1f - t)
             val c = when ((j + k) % 3) { 0 -> 0xFFE8B0; 1 -> 0x9CC8FF; else -> 0xFFA8D0 }
-            val a = lampOn * (0.6f + 0.4f * sin(lastT * 3f + k + j))
+            val a = luciA() * (0.6f + 0.4f * sin(lastT * 3f + k + j))
             p.shader = null
             p.color = withA(c, 0.95f * a)
             cv.drawCircle(x, y, 2.2f * dens, p)
@@ -2246,7 +2235,7 @@ class SceneRenderer {
                 val t = mm / 4f
                 val x = hx + sp * t
                 val y = hy + sag * 4f * t * (1f - t)
-                val a = lampOn * (0.75f + 0.25f * sin(lastT * 2f + k + mm))
+                val a = luciA() * (0.75f + 0.25f * sin(lastT * 2f + k + mm))
                 when ((k + mm) % 3) {
                     0 -> for (b in 0 until 6) {
                         val byy = y + b * H * 0.0075f
@@ -2307,6 +2296,6 @@ class SceneRenderer {
         cv.drawPath(path, p)
         cv.drawRect(lx - 2f * dens, hy + 7f * dens, lx + 2f * dens, hy + 11f * dens, p)
         // fiocco di neve luminoso sul lampione (Luci d'Artista)
-        if (luci && lampOn > 0.15f) luceFig(cv, lx, hy - H * 0.034f, H * 0.020f, 3, 0)
+        if (luci && luciA() > 0.05f) luceFig(cv, lx, hy - H * 0.034f, H * 0.020f, 3, 0)
     }
 }

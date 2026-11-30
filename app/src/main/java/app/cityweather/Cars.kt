@@ -792,6 +792,15 @@ object Cars {
             p.color = cols[i] or OPAQUE
             cv.drawPath(YpsArt.LAYERS[i], p)
         }
+        // contorno nero continuo attorno alla sagoma (stile cartoon, come la supercar)
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 0.0058f
+        p.strokeJoin = Paint.Join.ROUND
+        p.color = 0xFF0F0505.toInt()
+        cv.drawPath(YpsArt.SIL, p)
+        // ispessisce i dettagli neri interni (fessure delle porte, cornici, maniglie)
+        p.strokeWidth = 0.0030f
+        cv.drawPath(YpsArt.LAYERS[YpsArt.LAYERS.size - 1], p)
         cv.restore()
         p.style = Paint.Style.FILL
         p.shader = null
