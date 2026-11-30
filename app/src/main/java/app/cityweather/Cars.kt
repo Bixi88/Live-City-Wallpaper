@@ -2,6 +2,7 @@ package app.cityweather
 
 import android.graphics.Canvas
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
@@ -87,12 +88,38 @@ object Cars {
         p.xfermode = null
     }
 
+    private val lampM = Matrix()
+    private val lampB = RectF()
+    private var lampBFor: Path? = null
+    private val lampStops = floatArrayOf(0f, 0.5f, 1f)
+
+    /** Gradiente ellittico morbido (centro cx,cy; semiassi rx,ry) con tre stop: pieno, metà, zero. */
+    private fun softPatch(cx: Float, cy: Float, rx: Float, ry: Float, c: Int, a: Float): RadialGradient {
+        val g = RadialGradient(
+            0f, 0f, 1f,
+            intArrayOf(withA(c, a), withA(c, a * 0.55f), withA(c, 0f)), lampStops, Shader.TileMode.CLAMP
+        )
+        lampM.setScale(rx, ry)
+        lampM.postTranslate(cx, cy)
+        g.setLocalMatrix(lampM)
+        return g
+    }
+
     /**
-     * Luce dei lampioni sulla carrozzeria (effetto della reference): un alone caldo che scivola sul corpo
-     * mentre il lampione passa sopra l'auto. `shape` è la sagoma in unità u (viene riempita, quindi niente clip sporche).
+     * Luce dei lampioni sulla carrozzeria (effetto della reference): non illumina l'auto tutta insieme, ma una
+     * macchia calda e morbida (alta quasi quanto la fiancata, larga circa un quarto dell'auto) che scivola sul corpo
+     * mentre il lampione passa, più un filo di luce sul bordo del tetto/spalla. `shape` = sagoma in unità u.
      */
     private fun lampLight(cv: Canvas, p: Paint, u: Float, shape: Path, k: Float = 1f) {
         if (lampN == 0 || lampOnV <= 0.05f) return
+        if (lampBFor !== shape) {
+            shape.computeBounds(lampB, true)
+            lampBFor = shape
+        }
+        val top = lampB.top
+        val h = lampB.height()
+        val w = lampB.width()
+        val mid = (lampB.left + lampB.right) * 0.5f
         val warm = 0xFFC890
         p.style = Paint.Style.FILL
         p.xfermode = Gfx.ADD
@@ -100,19 +127,14 @@ object Cars {
         cv.scale(u, u)
         for (i in 0 until lampN) {
             val lx = lampRel[i] / k
-            if (lx < -1.2f || lx > 1.2f) continue
+            // la macchia deve sovrapporsi alla sagoma: fuori da questo intervallo non c'è nulla da illuminare
+            if (lx < mid - w * 0.78f || lx > mid + w * 0.78f) continue
             p.color = OPAQUE
-            p.shader = RadialGradient(
-                lx, -0.40f, 0.58f,
-                withA(warm, 0.25f * lampOnV), withA(warm, 0f), Shader.TileMode.CLAMP
-            )
+            // fascia morbida sulla fiancata (portiere), centrata sul lampione
+            p.shader = softPatch(lx, top + h * 0.45f, w * 0.27f, h * 0.95f, warm, 0.20f * lampOnV)
             cv.drawPath(shape, p)
-            // riflesso più stretto e brillante sul tetto/cofano
-            p.color = OPAQUE
-            p.shader = RadialGradient(
-                lx, -0.34f, 0.22f,
-                withA(0xFFF0DA, 0.13f * lampOnV), withA(0xFFF0DA, 0f), Shader.TileMode.CLAMP
-            )
+            // riflesso sul bordo alto (tetto/spalla), un po' più largo e più chiaro
+            p.shader = softPatch(lx, top + h * 0.03f, w * 0.30f, h * 0.22f, 0xFFF0DA, 0.20f * lampOnV)
             cv.drawPath(shape, p)
         }
         cv.restore()
