@@ -104,6 +104,82 @@ class MainActivity : Activity() {
         setContentView(root)
         render()
         refreshInfo()
+        if (savedInstanceState == null) autoCheckUpdate()
+    }
+
+    // ---------- aggiornamenti ----------
+
+    /** All'apertura: se c'è una versione più nuova apre il popup, altrimenti non succede nulla. */
+    private fun autoCheckUpdate() {
+        Thread {
+            val info = try { Updater.fetchLatest() } catch (_: Exception) { null }
+            if (info != null && info.code > Updater.installedCode(this)) {
+                runOnUiThread { if (!isFinishing && !isDestroyed) showUpdateDialog(info) }
+            }
+        }.start()
+    }
+
+    /** Dal pulsante nelle impostazioni: risponde sempre (aggiornamento trovato, già aggiornato, errore). */
+    private fun checkUpdateManual() {
+        toast("Cerco aggiornamenti…")
+        Thread {
+            var info: Updater.Info? = null
+            var err = false
+            try { info = Updater.fetchLatest() } catch (_: Exception) { err = true }
+            val cur = Updater.installedCode(this)
+            val found = info
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                when {
+                    err -> toast("Impossibile controllare: verifica la connessione")
+                    found == null -> toast("Nessuna versione trovata su GitHub")
+                    found.code > cur -> showUpdateDialog(found)
+                    else -> toast("Sei già alla versione più recente (v$cur)")
+                }
+            }
+        }.start()
+    }
+
+    private fun showUpdateDialog(info: Updater.Info) {
+        AlertDialog.Builder(this)
+            .setTitle("Aggiornamento disponibile")
+            .setMessage("Nuova versione v${info.code} (installata: v${Updater.installedCode(this)}).\nVuoi aggiornare ora?")
+            .setPositiveButton("Aggiorna") { _, _ -> startUpdate(info) }
+            .setNegativeButton("Più tardi", null)
+            .show()
+    }
+
+    private fun startUpdate(info: Updater.Info) {
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.setPadding(dp(24), dp(16), dp(24), dp(8))
+        val tv = TextView(this)
+        tv.text = "Scarico l'aggiornamento… 0%"
+        box.addView(tv)
+        val pb = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+        pb.max = 100
+        box.addView(pb, LinearLayout.LayoutParams(MATCH, WRAP))
+        val dlg = AlertDialog.Builder(this).setTitle("Aggiornamento").setView(box).setCancelable(false).create()
+        dlg.show()
+        Thread {
+            try {
+                Updater.downloadAndInstall(this, info) { pct ->
+                    runOnUiThread {
+                        pb.progress = pct
+                        tv.text = "Scarico l'aggiornamento… $pct%"
+                    }
+                }
+                runOnUiThread {
+                    dlg.dismiss()
+                    toast("Conferma l'installazione per completare")
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    dlg.dismiss()
+                    toast("Aggiornamento non riuscito: ${e.message ?: "errore di rete"}")
+                }
+            }
+        }.start()
     }
 
     // ---------- azioni ----------
@@ -491,6 +567,10 @@ class MainActivity : Activity() {
             put { putBoolean("touch", v) }
         }
         label(ex, "Il frame rate scende da solo con 'Risparmio' e il disegno si ferma quando lo sfondo non è visibile.")
+
+        val up = card("Aggiornamenti")
+        label(up, "Versione installata: v${Updater.installedCode(this)}")
+        actionButton(up, "Cerca aggiornamenti") { checkUpdateManual() }
 
         scroll.post { scroll.scrollTo(0, y) }
     }

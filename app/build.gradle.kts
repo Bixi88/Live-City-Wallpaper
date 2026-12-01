@@ -11,8 +11,10 @@ android {
         applicationId = "app.cityweather"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        // il workflow GitHub passa il numero build (-PappVersion=N): è anche il numero della release (tag vN)
+        val appVer = (project.findProperty("appVersion") as String?)?.toIntOrNull() ?: 1
+        versionCode = appVer
+        versionName = "1.$appVer"
     }
 
     signingConfigs {
