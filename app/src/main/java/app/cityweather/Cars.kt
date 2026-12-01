@@ -35,6 +35,22 @@ object Cars {
 
     private val rf = RectF()
 
+    // ---------- scala reale delle auto ----------
+    // Ogni sagoma è disegnata in un suo sistema di unità (la lunghezza disegnata non è la stessa per tutte), quindi ogni auto
+    // ha un fattore K che la riporta alla lunghezza reale: lunghezza finale in u = metri reali * U_PER_M.
+    // Per cambiare la taglia di un'auto basta toccare i metri qui sotto.
+    private const val U_PER_M = 0.25f   // 1 metro reale = 0.25 u (quindi 4 m = 1 u, come l'utilitaria)
+
+    /** Fattore di scala: `realM` = lunghezza reale (m), `drawnU` = lunghezza della sagoma così com'è disegnata (u). */
+    private fun fit(realM: Float, drawnU: Float): Float = realM * U_PER_M / drawnU
+
+    private val K_SUV = fit(4.70f, 1.003f)         // SUV del deserto (~4,7 m, stima: tipo fuoristrada medio-grande)
+    private val K_HYPER = fit(4.947f, 1.000f)     // Supercar: Lamborghini Revuelto, 4.947 mm
+    private val K_HATCH = fit(3.840f, 0.9503f)    // Utilitaria: Lancia Ypsilon (2017), 3.840 mm
+    private val K_GT2 = fit(5.050f, 1.1358f)      // GT2: Suzuki Escudo Pikes Peak '98, 5.050 mm (ala compresa)
+    private val K_CAVALLINO = fit(4.358f, 1.0795f) // Cavallino: Ferrari F40, 4.358 mm
+    private val K_BEAST = fit(4.084f, 0.9461f)    // Beast: Lotus Exige S3 V6, 4.084 mm (S1 3.785 / S2 3.810)
+
     // stato luci dei lampioni per il frame corrente (posizioni in unità u, relative al centro dell'auto)
     private var lampRel = FloatArray(4)
     private var lampN = 0
@@ -77,13 +93,13 @@ object Cars {
         lampOnV = lampOn
         val body = shade(color, 1f - 0.40f * nt)
         when (type) {
-            0 -> suv(cv, p, path, u, body, nt, lt, dist)
-            1 -> hyper(cv, p, path, u, body, nt, lt, dist)
-            2 -> hatch(cv, p, path, u, body, nt, lt, dist)
-            3 -> gt2(cv, p, path, u, nt, lt, dist) // sempre rossa: ignora il colore scelto
-            4 -> traced(cv, p, path, u, CavallinoArt, nt, lt, dist, 0.64f)
-            5 -> traced(cv, p, path, u, BeastArt, nt, lt, dist, 0.56f)
-            else -> suv(cv, p, path, u, body, nt, lt, dist) // fallback sicuro
+            0 -> suv(cv, p, path, u, K_SUV, body, nt, lt, dist)
+            1 -> hyper(cv, p, path, u, K_HYPER, body, nt, lt, dist)
+            2 -> hatch(cv, p, path, u, K_HATCH, body, nt, lt, dist)
+            3 -> gt2(cv, p, path, u, K_GT2, nt, lt, dist) // sempre rossa: ignora il colore scelto
+            4 -> traced(cv, p, path, u, K_CAVALLINO, CavallinoArt, nt, lt, dist, 0.64f)
+            5 -> traced(cv, p, path, u, K_BEAST, BeastArt, nt, lt, dist, 0.56f)
+            else -> suv(cv, p, path, u, K_SUV, body, nt, lt, dist) // fallback sicuro
         }
         p.style = Paint.Style.FILL
         p.shader = null
@@ -208,15 +224,6 @@ object Cars {
         p.style = Paint.Style.FILL
         p.color = shade(rim, 0.75f)
         cv.drawCircle(x, y, r * 0.15f, p)
-    }
-
-    /** Fari + fanali: luce sulla strada (glow) e piccolo bagliore sulle lampade (bloom). */
-    private fun lights(
-        cv: Canvas, p: Paint, path: Path, u: Float, lt: Float,
-        fx: Float, fy: Float, rx: Float, ry: Float, dist: Float
-    ) {
-        glow(cv, p, path, u, lt, fx, fy, rx, ry, dist)
-        bloom(cv, p, u, lt, fx, fy, rx, ry)
     }
 
     private fun addPoly(path: Path, u: Float, a: FloatArray) {
@@ -517,7 +524,8 @@ object Cars {
         p.style = Paint.Style.FILL
     }
 
-    private fun gt2(cv: Canvas, p: Paint, path: Path, u: Float, nt: Float, lt: Float, dist: Float) {
+    private fun gt2(cv: Canvas, p: Paint, path: Path, roadU: Float, k: Float, nt: Float, lt: Float, dist: Float) {
+        val u = roadU * k       // unità dell'auto (scalata); `roadU` resta l'unità della strada
         val body = shade(GT_RED, 1f - 0.40f * nt) or OPAQUE
         // fari e fanali (posizioni sul muso e sulla coda della foto)
         val fx = GT2Art.gx(2205f)
@@ -525,7 +533,7 @@ object Cars {
         val rx = GT2Art.gx(418f)
         val ry = GT2Art.gy(590f)
         // luce fari e fanali (sotto la carrozzeria)
-        glow(cv, p, path, u, lt, fx, fy, rx, ry, dist, GT2Art.gx(2505f))
+        glow(cv, p, path, roadU, lt, fx * k, fy * k, rx * k, ry * k, dist, GT2Art.gx(2505f) * k)
         groundShadow(cv, p, u, 0.62f)
         cv.save()
         cv.scale(u, u)
@@ -567,7 +575,7 @@ object Cars {
         cv.restore()
         p.style = Paint.Style.FILL
         p.shader = null
-        lampLight(cv, p, u, GT2Art.SIL)
+        lampLight(cv, p, u, GT2Art.SIL, k)
         bodyLight(cv, p, u, lt, GT2Art.SIL, fx, fy, rx, ry)
         // ruote
         wheelGT(cv, p, GT2Art.REAR_X * u, GT2Art.REAR_Y * u, GT2Art.REAR_R * u, GT2Art.REAR_RIM * u, dist / (GT2Art.REAR_R * u), nt, u)
@@ -665,9 +673,10 @@ object Cars {
 
     /** Auto vettorializzata (TracedArt): luce fari sotto, sagoma + zone di colore, luci sul corpo, ruote, fari/fanali, bagliore. */
     private fun traced(
-        cv: Canvas, p: Paint, path: Path, u: Float, art: TracedArt, nt: Float, lt: Float, dist: Float, shadowW: Float
+        cv: Canvas, p: Paint, path: Path, roadU: Float, k: Float, art: TracedArt, nt: Float, lt: Float, dist: Float, shadowW: Float
     ) {
-        glow(cv, p, path, u, lt, art.fx, art.fy, art.rx, art.ry, dist, art.nose)
+        val u = roadU * k       // unità dell'auto (scalata); `roadU` resta l'unità della strada
+        glow(cv, p, path, roadU, lt, art.fx * k, art.fy * k, art.rx * k, art.ry * k, dist, art.nose * k)
         groundShadow(cv, p, u, shadowW)
         cv.save()
         cv.scale(u, u)
@@ -682,7 +691,7 @@ object Cars {
         cv.restore()
         p.style = Paint.Style.FILL
         p.shader = null
-        lampLight(cv, p, u, art.sil)
+        lampLight(cv, p, u, art.sil, k)
         bodyLight(cv, p, u, lt, art.sil, art.fx, art.fy, art.rx, art.ry)
         // ruote (centro e raggio in u, angolo dalla distanza percorsa)
         val beast = art === BeastArt
@@ -706,7 +715,8 @@ object Cars {
 
     // ---------- SUV ----------
 
-    private fun suv(cv: Canvas, p: Paint, path: Path, u: Float, body: Int, nt: Float, lt: Float, dist: Float) {
+    private fun suv(cv: Canvas, p: Paint, path: Path, roadU: Float, k: Float, body: Int, nt: Float, lt: Float, dist: Float) {
+        val u = roadU * k       // unità dell'auto (scalata); `roadU` resta l'unità della strada
         val wr = 0.095f
         val rwx = -0.31f
         val fwx = 0.304f
@@ -733,7 +743,7 @@ object Cars {
         )
         polyArr(cv, p, path, u, SUV_GLASS)
         p.shader = null
-        lampLight(cv, p, u, SUV_PATH)
+        lampLight(cv, p, u, SUV_PATH, k)
         bodyLight(cv, p, u, lt, SUV_PATH, 0.474f, -0.19f, -0.478f, -0.195f)
         fill(p, 0xFF0F0D16.toInt())
         rf.set(-0.236f * u, -0.358f * u, -0.202f * u, -0.272f * u)
@@ -782,7 +792,8 @@ object Cars {
         rrect(cv, p, u, -0.478f, -0.236f, -0.446f, -0.155f, 0.008f)
         fill(p, withA(0xFFFFFF, 0.25f * lt))
         rrect(cv, p, u, -0.470f, -0.226f, -0.456f, -0.170f, 0.005f)
-        lights(cv, p, path, u, lt, 0.474f, -0.19f, -0.478f, -0.195f, dist)
+        glow(cv, p, path, roadU, lt, 0.474f * k, -0.19f * k, -0.478f * k, -0.195f * k, dist)
+        bloom(cv, p, u, lt, 0.474f, -0.19f, -0.478f, -0.195f)
     }
 
     // ---------- supercar (vettorializzata dalla reference, vedi HyperArt.kt) ----------
@@ -839,12 +850,8 @@ object Cars {
         cv.drawCircle(x, y, r * 0.05f, p)
     }
 
-    /** Scala della supercar rispetto alle altre auto (è più lunga: ~5 m contro ~4 m). */
-    private const val HYPER_SCALE = 1.25f
-
-    private fun hyper(cv: Canvas, p: Paint, path: Path, u: Float, body: Int, nt: Float, lt: Float, dist: Float) {
-        val k = HYPER_SCALE
-        val uc = u * k          // unità dell'auto (più grande); `u` resta l'unità della strada
+    private fun hyper(cv: Canvas, p: Paint, path: Path, u: Float, k: Float, body: Int, nt: Float, lt: Float, dist: Float) {
+        val uc = u * k          // unità dell'auto (scalata); `u` resta l'unità della strada
         val wr = 0.0628f
         val wy = -0.0636f
         val fwx = 0.2864f
@@ -910,13 +917,14 @@ object Cars {
         }
     }
 
-    private fun hatch(cv: Canvas, p: Paint, path: Path, u: Float, body: Int, nt: Float, lt: Float, dist: Float) {
+    private fun hatch(cv: Canvas, p: Paint, path: Path, roadU: Float, k: Float, body: Int, nt: Float, lt: Float, dist: Float) {
+        val u = roadU * k       // unità dell'auto (scalata); `roadU` resta l'unità della strada
         val fx = YpsArt.gx(885f)
         val fy = YpsArt.gy(535f)
         val rx = YpsArt.gx(140f)
         val ry = YpsArt.gy(505f)
         // luce fari e fanali (sotto la carrozzeria)
-        glow(cv, p, path, u, lt, fx, fy, rx, ry, dist, YpsArt.gx(945f))
+        glow(cv, p, path, roadU, lt, fx * k, fy * k, rx * k, ry * k, dist, YpsArt.gx(945f) * k)
         groundShadow(cv, p, u, 0.56f)
         // carrozzeria: sagoma piatta + zone di tono e contorni tracciati dalla foto (si ricolora con `body`)
         cv.save()
@@ -948,7 +956,7 @@ object Cars {
         cv.restore()
         p.style = Paint.Style.FILL
         p.shader = null
-        lampLight(cv, p, u, YpsArt.SIL)
+        lampLight(cv, p, u, YpsArt.SIL, k)
         bodyLight(cv, p, u, lt, YpsArt.SIL, fx, fy, rx, ry)
         // ruote
         wheelY(cv, p, YpsArt.REAR_X * u, YpsArt.REAR_Y * u, YpsArt.REAR_R * u, dist / (YpsArt.REAR_R * u), nt)
