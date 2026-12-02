@@ -1072,7 +1072,7 @@ class SceneRenderer {
         val gy = roadY + H * 0.064f
         val bob = sin(lastT * 11f) * u * 0.0016f * spdFrac
         val cx = W * 0.31f
-        val colorRgb = Cars.COLORS[cfg.carColor.coerceIn(0, Cars.COLORS.size - 1)]
+        val colorRgb = Cars.COLORS[Cars.effectiveColor(cfg.car, cfg.carColor)]
         val nl = if (lampOn > 0.05f) nearLamps(cx, u) else 0
         cv.save()
         cv.translate(cx, gy + bob)

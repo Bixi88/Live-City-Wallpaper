@@ -48,7 +48,7 @@ object Cars {
     private val K_HYPER = fit(4.947f, 1.000f)     // Supercar: Lamborghini Revuelto, 4.947 mm
     private val K_HATCH = fit(3.840f, 0.9503f)    // Utilitaria: Lancia Ypsilon (2017), 3.840 mm
     private val K_GT2 = fit(5.050f, 1.1358f)      // GT2: Suzuki Escudo Pikes Peak '98, 5.050 mm (ala compresa)
-    private val K_CAVALLINO = fit(4.358f, 1.0795f) // Cavallino: Ferrari F40, 4.358 mm
+    private val K_CAVALLINO = fit(4.358f, 0.950f)  // Cavallino: Ferrari F40, 4.358 mm
     private val K_BEAST = fit(4.084f, 0.9461f)    // Beast: Lotus Exige S3 V6, 4.084 mm (S1 3.785 / S2 3.810)
 
     // stato luci dei lampioni per il frame corrente (posizioni in unità u, relative al centro dell'auto)
@@ -73,7 +73,7 @@ object Cars {
     private val SUV_PATH: Path by lazy { unitPath(SUV_BODY) }
 
     /**
-     * type: 0 = SUV, 1 = Supercar, 2 = Utilitaria, 3 = GT2 (sempre rossa), 4 = Cavallino (sempre rossa), 5 = Beast (sempre gialla).
+     * type: 0 = SUV, 1 = Supercar, 2 = Utilitaria, 3 = GT2 (sempre rossa), 4 = Cavallino (rosso, nero, giallo, grigio), 5 = Beast (tutti i colori).
      * dist = distanza percorsa in pixel (fa girare le ruote), nt = quanto è buio, lt = intensità luci.
      * lamps/lampN/lampOn: posizione (in u, relativa al centro dell'auto) dei lampioni vicini e quanto sono accesi:
      * quando un lampione passa sopra l'auto, la carrozzeria viene illuminata.
@@ -91,14 +91,15 @@ object Cars {
         lampRel = lamps
         lampN = lampCount.coerceAtMost(lamps.size)
         lampOnV = lampOn
-        val body = shade(color, 1f - 0.40f * nt)
+        val body = lerpC(shade(color, 1f - 0.40f * nt), 0x33406A, 0.12f * nt) or OPAQUE
+        litBase = color
         when (type) {
             0 -> suv(cv, p, path, u, K_SUV, body, nt, lt, dist)
             1 -> hyper(cv, p, path, u, K_HYPER, body, nt, lt, dist)
             2 -> hatch(cv, p, path, u, K_HATCH, body, nt, lt, dist)
             3 -> gt2(cv, p, path, u, K_GT2, nt, lt, dist) // sempre rossa: ignora il colore scelto
-            4 -> traced(cv, p, path, u, K_CAVALLINO, CavallinoArt, nt, lt, dist, 0.64f)
-            5 -> traced(cv, p, path, u, K_BEAST, BeastArt, nt, lt, dist, 0.56f)
+            4 -> traced(cv, p, path, u, K_CAVALLINO, F40Art, color, nt, lt, dist, 0.64f)
+            5 -> traced(cv, p, path, u, K_BEAST, BeastArt, color, nt, lt, dist, 0.56f)
             else -> suv(cv, p, path, u, K_SUV, body, nt, lt, dist) // fallback sicuro
         }
         p.style = Paint.Style.FILL
@@ -115,7 +116,7 @@ object Cars {
     private fun softPatch(cx: Float, cy: Float, rx: Float, ry: Float, c: Int, a: Float): RadialGradient {
         val g = RadialGradient(
             0f, 0f, 1f,
-            intArrayOf(withA(c, a), withA(c, a * 0.55f), withA(c, 0f)), lampStops, Shader.TileMode.CLAMP
+            intArrayOf(withA(c, a), withA(c, a * 0.35f), withA(c, 0f)), lampStops, Shader.TileMode.CLAMP
         )
         lampM.setScale(rx, ry)
         lampM.postTranslate(cx, cy)
@@ -123,10 +124,21 @@ object Cars {
         return g
     }
 
+    /** Colore base della carrozzeria (di giorno): serve alla luce dei lampioni per schiarire la vernice invece di coprirla. */
+    private var litBase = 0xCCCCCC
+
+    private fun lum(c: Int): Float = ((c shr 16) and 255) * 0.30f + ((c shr 8) and 255) * 0.59f + (c and 255) * 0.11f
+
     /**
-     * Luce dei lampioni sulla carrozzeria (effetto della reference): non illumina l'auto tutta insieme, ma una
-     * macchia calda e morbida (alta quasi quanto la fiancata, larga circa un quarto dell'auto) che scivola sul corpo
-     * mentre il lampione passa, più un filo di luce sul bordo del tetto/spalla. `shape` = sagoma in unità u.
+     * Luce dei lampioni sulla carrozzeria (effetto della reference): non illumina l'auto tutta insieme.
+     * Per ogni lampione vicino, in coordinate locali dell'auto (d = distanza orizzontale dal centro):
+     *  - finestra morbida: intensità = cos(d / R * PI/2) dentro il raggio R, zero fuori, moltiplicata per lo stato di accensione;
+     *  - luce diffusa: macchia ellittica a tre stop (pieno, circa un terzo, zero) in cui la vernice si schiarisce verso il
+     *    proprio colore illuminato di caldo, forte in alto e debole in basso; il centro si sposta di 0.62·d (limitato),
+     *    quindi la macchia resta sempre sul corpo e scivola più lenta del lampione;
+     *  - riflesso: tratto sottile quasi bianco/azzurro sul bordo alto (tetto/spalla), con alpha morbido, separato dal resto.
+     * Le intensità di più lampioni si sommano (la finestra ne lascia al massimo due) e l'alpha finale è limitato.
+     * `shape` = sagoma in unità u.
      */
     private fun lampLight(cv: Canvas, p: Paint, u: Float, shape: Path, k: Float = 1f) {
         if (lampN == 0 || lampOnV <= 0.05f) return
@@ -138,26 +150,61 @@ object Cars {
         val h = lampB.height()
         val w = lampB.width()
         val mid = (lampB.left + lampB.right) * 0.5f
-        val warm = 0xFFC890
+        val radius = w * 0.55f
+        // colore della vernice illuminata: tinta calda; le carrozzerie scure prendono comunque un minimo di bagliore
+        val lumB = lum(litBase) / 255f
+        val lit = lerpC(lerpC(litBase, 0xFFE2B8, 0.35f), 0x7A7466, (1f - lumB) * 0.5f) or OPAQUE
         p.style = Paint.Style.FILL
-        p.xfermode = Gfx.ADD
         cv.save()
         cv.scale(u, u)
         for (i in 0 until lampN) {
-            val lx = lampRel[i] / k
-            // la macchia deve sovrapporsi alla sagoma: fuori da questo intervallo non c'è nulla da illuminare
-            if (lx < mid - w * 0.78f || lx > mid + w * 0.78f) continue
+            val d = lampRel[i] / k - mid
+            if (d <= -radius || d >= radius) continue
+            val inten = cos(d / radius * 1.5707964f) * lampOnV
+            if (inten <= 0.02f) continue
+            val cxp = mid + (d * 0.62f).coerceIn(-w * 0.24f, w * 0.24f)
+            // luce diffusa
+            p.xfermode = null
+            p.style = Paint.Style.FILL
             p.color = OPAQUE
-            // fascia morbida sulla fiancata (portiere), centrata sul lampione
-            p.shader = softPatch(lx, top + h * 0.45f, w * 0.27f, h * 0.95f, warm, 0.20f * lampOnV)
+            p.shader = softPatch(cxp, top + h * 0.30f, w * 0.32f, h * 0.90f, lit, (0.62f * inten).coerceAtMost(0.7f))
             cv.drawPath(shape, p)
-            // riflesso sul bordo alto (tetto/spalla), un po' più largo e più chiaro
-            p.shader = softPatch(lx, top + h * 0.03f, w * 0.30f, h * 0.22f, 0xFFF0DA, 0.20f * lampOnV)
-            cv.drawPath(shape, p)
+            // riflesso sottile sul bordo alto, dentro la sagoma
+            cv.save()
+            cv.clipPath(shape)
+            p.shader = null
+            p.style = Paint.Style.STROKE
+            p.strokeCap = Paint.Cap.ROUND
+            p.strokeWidth = 0.0048f
+            p.color = withA(0xF0F8FF, (0.60f * inten * inten).coerceAtMost(0.75f))
+            cv.drawLine(cxp - w * 0.17f, top + h * 0.11f, cxp + w * 0.17f, top + h * 0.11f, p)
+            cv.restore()
         }
         cv.restore()
+        p.style = Paint.Style.FILL
         p.shader = null
         p.xfermode = null
+    }
+
+    /** Volume della carrozzeria (come nella reference): più chiara in alto, via via più scura verso le minigonne. */
+    private fun bodyShade(cv: Canvas, p: Paint, u: Float, shape: Path) {
+        if (lampBFor !== shape) {
+            shape.computeBounds(lampB, true)
+            lampBFor = shape
+        }
+        p.style = Paint.Style.FILL
+        p.xfermode = null
+        p.color = OPAQUE
+        cv.save()
+        cv.scale(u, u)
+        p.shader = LinearGradient(
+            0f, lampB.top, 0f, lampB.bottom,
+            intArrayOf(withA(0xFFFFFF, 0.10f), withA(0xFFFFFF, 0f), withA(0x000000, 0.10f), withA(0x000000, 0.30f)),
+            floatArrayOf(0f, 0.35f, 0.65f, 1f), Shader.TileMode.CLAMP
+        )
+        cv.drawPath(shape, p)
+        cv.restore()
+        p.shader = null
     }
 
     // ---------- primitive ----------
@@ -483,7 +530,7 @@ object Cars {
         p.color = OPAQUE
         p.shader = RadialGradient(fx, fy, 0.26f, withA(0xFFE2B0, 0.34f * lt * headMul), withA(0xFFE2B0, 0f), Shader.TileMode.CLAMP)
         cv.drawPath(shape, p)
-        p.shader = RadialGradient(rx, ry, 0.36f, withA(0xFF3C8C, 0.48f * lt), withA(0xFF3C8C, 0f), Shader.TileMode.CLAMP)
+        p.shader = RadialGradient(rx, ry, 0.28f, withA(0xFF3C8C, 0.24f * lt), withA(0xFF3C8C, 0f), Shader.TileMode.CLAMP)
         cv.drawPath(shape, p)
         cv.restore()
         p.shader = null
@@ -526,7 +573,8 @@ object Cars {
 
     private fun gt2(cv: Canvas, p: Paint, path: Path, roadU: Float, k: Float, nt: Float, lt: Float, dist: Float) {
         val u = roadU * k       // unità dell'auto (scalata); `roadU` resta l'unità della strada
-        val body = shade(GT_RED, 1f - 0.40f * nt) or OPAQUE
+        val body = lerpC(shade(GT_RED, 1f - 0.40f * nt), 0x33406A, 0.12f * nt) or OPAQUE
+        litBase = GT_RED
         // fari e fanali (posizioni sul muso e sulla coda della foto)
         val fx = GT2Art.gx(2205f)
         val fy = GT2Art.gy(520f)
@@ -575,6 +623,7 @@ object Cars {
         cv.restore()
         p.style = Paint.Style.FILL
         p.shader = null
+        bodyShade(cv, p, u, GT2Art.SIL)
         lampLight(cv, p, u, GT2Art.SIL, k)
         bodyLight(cv, p, u, lt, GT2Art.SIL, fx, fy, rx, ry)
         // ruote
@@ -597,14 +646,49 @@ object Cars {
     /** Auto con colore fisso (ignorano la scelta del colore) e descrizione per il menu. */
     fun fixedColorLabel(type: Int): String? = when (type) {
         GT2 -> "Colore: rosso (fisso)"
-        CAVALLINO -> "Colore: rosso (fisso)"
-        BEAST -> "Colore: giallo (fisso)"
         else -> null
     }
 
+    /** Colori scelgibili per un'auto (indici di COLORS); null = tutti. Cavallino: rosso, nero, giallo e grigio (argento). */
+    fun allowedColors(type: Int): IntArray? = when (type) {
+        CAVALLINO -> intArrayOf(3, 1, 5, 2)
+        else -> null
+    }
+
+    /** Indice colore effettivo: se quello salvato non è ammesso per quest'auto si usa il primo ammesso. */
+    fun effectiveColor(type: Int, idx: Int): Int {
+        val a = allowedColors(type) ?: return idx.coerceIn(0, COLORS.size - 1)
+        return if (idx in a) idx else a[0]
+    }
+
+    private val tonesCav: FloatArray by lazy { computeTones(F40Art) }
+    private val tonesBeast: FloatArray by lazy { computeTones(BeastArt) }
+
+    /**
+     * Per ogni livello dell'illustrazione: rapporto di luminosità rispetto alla carrozzeria di base se è un tono di
+     * carrozzeria (stessa tinta e colorato: si ricolora col colore scelto), -1 se è neutro (vetri, ombre, cromature, scritte).
+     */
+    private fun computeTones(art: TracedArt): FloatArray {
+        val hb = FloatArray(3)
+        android.graphics.Color.colorToHSV(art.silRgb or OPAQUE, hb)
+        val lb = lum(art.silRgb).coerceAtLeast(1f)
+        return FloatArray(art.layers.size) { i ->
+            val cc = art.layerRgb[i]
+            val hh = FloatArray(3)
+            android.graphics.Color.colorToHSV(cc or OPAQUE, hh)
+            var dh = Math.abs(hh[0] - hb[0])
+            if (dh > 180f) dh = 360f - dh
+            if (hh[1] > 0.30f && dh < 30f) lum(cc) / lb else -1f
+        }
+    }
+
+    /** Tono di carrozzeria `r` volte la luminosità della base, nel colore scelto (più chiaro = verso il bianco). */
+    private fun toneColor(color: Int, r: Float): Int =
+        if (r <= 1f) shade(color, r) else lerpC(color, 0xFFFFFF, ((r - 1f) * 0.55f).coerceAtMost(0.5f))
+
     private fun tracedColor(rgb: Int, kind: Int, nt: Float): Int {
         val c = when (kind) {
-            0 -> shade(rgb, 1f - 0.40f * nt)
+            0 -> lerpC(shade(rgb, 1f - 0.40f * nt), 0x33406A, 0.12f * nt)
             1 -> lerpC(rgb, 0x39424C, 0.75f * nt)
             else -> shade(rgb, 1f - 0.30f * nt)
         }
@@ -673,8 +757,9 @@ object Cars {
 
     /** Auto vettorializzata (TracedArt): luce fari sotto, sagoma + zone di colore, luci sul corpo, ruote, fari/fanali, bagliore. */
     private fun traced(
-        cv: Canvas, p: Paint, path: Path, roadU: Float, k: Float, art: TracedArt, nt: Float, lt: Float, dist: Float, shadowW: Float
+        cv: Canvas, p: Paint, path: Path, roadU: Float, k: Float, art: TracedArt, color: Int, nt: Float, lt: Float, dist: Float, shadowW: Float
     ) {
+        val tones = if (art === BeastArt) tonesBeast else tonesCav
         val u = roadU * k       // unità dell'auto (scalata); `roadU` resta l'unità della strada
         glow(cv, p, path, roadU, lt, art.fx * k, art.fy * k, art.rx * k, art.ry * k, dist, art.nose * k)
         groundShadow(cv, p, u, shadowW)
@@ -682,15 +767,25 @@ object Cars {
         cv.scale(u, u)
         p.style = Paint.Style.FILL
         p.shader = null
-        p.color = tracedColor(art.silRgb, 0, nt)
+        p.color = tracedColor(color, 0, nt)
         cv.drawPath(art.sil, p)
         for (i in art.layers.indices) {
-            p.color = tracedColor(art.layerRgb[i], art.layerKind[i], nt)
+            val r = tones[i]
+            p.color = if (r >= 0f) tracedColor(toneColor(color, r), 0, nt) else tracedColor(art.layerRgb[i], art.layerKind[i], nt)
             cv.drawPath(art.layers[i], p)
+        }
+        if (art === F40Art) {
+            // contorno continuo attorno alla sagoma (stile cartoon dell'illustrazione)
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = 0.0035f
+            p.strokeJoin = Paint.Join.ROUND
+            p.color = 0xFF090204.toInt()
+            cv.drawPath(art.sil, p)
         }
         cv.restore()
         p.style = Paint.Style.FILL
         p.shader = null
+        bodyShade(cv, p, u, art.sil)
         lampLight(cv, p, u, art.sil, k)
         bodyLight(cv, p, u, lt, art.sil, art.fx, art.fy, art.rx, art.ry)
         // ruote (centro e raggio in u, angolo dalla distanza percorsa)
@@ -956,6 +1051,7 @@ object Cars {
         cv.restore()
         p.style = Paint.Style.FILL
         p.shader = null
+        bodyShade(cv, p, u, YpsArt.SIL)
         lampLight(cv, p, u, YpsArt.SIL, k)
         bodyLight(cv, p, u, lt, YpsArt.SIL, fx, fy, rx, ry)
         // ruote
