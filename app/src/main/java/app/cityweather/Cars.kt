@@ -48,7 +48,7 @@ object Cars {
     private val K_HYPER = fit(4.947f, 1.000f)     // Supercar: Lamborghini Revuelto, 4.947 mm
     private val K_HATCH = fit(3.840f, 0.9503f)    // Utilitaria: Lancia Ypsilon (2017), 3.840 mm
     private val K_GT2 = fit(5.050f, 1.1358f)      // GT2: Suzuki Escudo Pikes Peak '98, 5.050 mm (ala compresa)
-    private val K_CAVALLINO = fit(4.358f, 0.950f)  // Cavallino: Ferrari F40, 4.358 mm
+    private val K_CAVALLINO = fit(4.358f, 1.0795f)  // Cavallino: Ferrari F40, 4.358 mm
     private val K_BEAST = fit(4.084f, 0.9461f)    // Beast: Lotus Exige S3 V6, 4.084 mm (S1 3.785 / S2 3.810)
 
     // stato luci dei lampioni per il frame corrente (posizioni in unità u, relative al centro dell'auto)
@@ -98,7 +98,7 @@ object Cars {
             1 -> hyper(cv, p, path, u, K_HYPER, body, nt, lt, dist)
             2 -> hatch(cv, p, path, u, K_HATCH, body, nt, lt, dist)
             3 -> gt2(cv, p, path, u, K_GT2, nt, lt, dist) // sempre rossa: ignora il colore scelto
-            4 -> traced(cv, p, path, u, K_CAVALLINO, F40Art, color, nt, lt, dist, 0.64f)
+            4 -> traced(cv, p, path, u, K_CAVALLINO, CavallinoArt, CavallinoArt.silRgb, nt, lt, dist, 0.64f)
             5 -> traced(cv, p, path, u, K_BEAST, BeastArt, color, nt, lt, dist, 0.56f)
             else -> suv(cv, p, path, u, K_SUV, body, nt, lt, dist) // fallback sicuro
         }
@@ -116,7 +116,7 @@ object Cars {
     private fun softPatch(cx: Float, cy: Float, rx: Float, ry: Float, c: Int, a: Float): RadialGradient {
         val g = RadialGradient(
             0f, 0f, 1f,
-            intArrayOf(withA(c, a), withA(c, a * 0.35f), withA(c, 0f)), lampStops, Shader.TileMode.CLAMP
+            intArrayOf(withA(c, a), withA(c, a * 0.32f), withA(c, 0f)), lampStops, Shader.TileMode.CLAMP
         )
         lampM.setScale(rx, ry)
         lampM.postTranslate(cx, cy)
@@ -167,7 +167,7 @@ object Cars {
             p.xfermode = null
             p.style = Paint.Style.FILL
             p.color = OPAQUE
-            p.shader = softPatch(cxp, top + h * 0.30f, w * 0.32f, h * 0.90f, lit, (0.62f * inten).coerceAtMost(0.7f))
+            p.shader = softPatch(cxp, top + h * 0.30f, w * 0.32f, h * 0.90f, lit, (0.50f * inten).coerceAtMost(0.7f))
             cv.drawPath(shape, p)
             // riflesso sottile sul bordo alto, dentro la sagoma
             cv.save()
@@ -645,7 +645,7 @@ object Cars {
 
     /** Auto con colore fisso (ignorano la scelta del colore) e descrizione per il menu. */
     fun fixedColorLabel(type: Int): String? = when (type) {
-        GT2 -> "Colore: rosso (fisso)"
+        GT2, CAVALLINO -> "Colore: rosso (fisso)"
         else -> null
     }
 
@@ -661,7 +661,7 @@ object Cars {
         return if (idx in a) idx else a[0]
     }
 
-    private val tonesCav: FloatArray by lazy { computeTones(F40Art) }
+    private val tonesCav: FloatArray by lazy { computeTones(CavallinoArt) }
     private val tonesBeast: FloatArray by lazy { computeTones(BeastArt) }
 
     /**
