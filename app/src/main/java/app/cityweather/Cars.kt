@@ -98,7 +98,7 @@ object Cars {
             1 -> hyper(cv, p, path, u, K_HYPER, body, nt, lt, dist)
             2 -> hatch(cv, p, path, u, K_HATCH, body, nt, lt, dist)
             3 -> gt2(cv, p, path, u, K_GT2, nt, lt, dist) // sempre rossa: ignora il colore scelto
-            4 -> traced(cv, p, path, u, K_CAVALLINO, CavallinoArt, color, nt, lt, dist, 0.64f)
+            4 -> traced(cv, p, path, u, K_CAVALLINO, CavallinoArt, CavallinoArt.silRgb, nt, lt, dist, 0.64f)
             5 -> traced(cv, p, path, u, K_BEAST, BeastArt, color, nt, lt, dist, 0.56f)
             else -> suv(cv, p, path, u, K_SUV, body, nt, lt, dist) // fallback sicuro
         }
@@ -169,16 +169,24 @@ object Cars {
             p.color = OPAQUE
             p.shader = softPatch(cxp, top + h * 0.30f, w * 0.32f, h * 0.90f, lit, (0.62f * inten).coerceAtMost(0.7f))
             cv.drawPath(shape, p)
-            // riflesso sottile sul bordo alto, dentro la sagoma
+            // Riflesso bianco sul profilo superiore REALE della vettura.
+            // Si traccia la sagoma specifica del modello e si limita il tratto alla fascia alta:
+            // cofano/parabrezza/tetto seguono così le curve proprie di ogni auto, senza una riga orizzontale comune.
             cv.save()
-            cv.clipPath(shape)
-            p.shader = null
+            cv.clipRect(lampB.left - w * 0.02f, top - h * 0.025f, lampB.right + w * 0.02f, top + h * 0.19f)
             p.style = Paint.Style.STROKE
             p.strokeCap = Paint.Cap.ROUND
-            p.strokeWidth = 0.0048f
-            p.color = withA(0xF0F8FF, (0.60f * inten * inten).coerceAtMost(0.75f))
-            cv.drawLine(cxp - w * 0.17f, top + h * 0.11f, cxp + w * 0.17f, top + h * 0.11f, p)
+            p.strokeJoin = Paint.Join.ROUND
+            p.strokeWidth = (h * 0.018f).coerceAtLeast(0.0028f)
+            val a = (0.68f * inten * inten).coerceAtMost(0.78f)
+            p.shader = LinearGradient(
+                cxp - w * 0.23f, 0f, cxp + w * 0.23f, 0f,
+                intArrayOf(withA(0xF0F8FF, 0f), withA(0xF0F8FF, a), withA(0xF0F8FF, 0f)),
+                floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
+            )
+            cv.drawPath(shape, p)
             cv.restore()
+            p.shader = null
         }
         cv.restore()
         p.style = Paint.Style.FILL
@@ -645,7 +653,7 @@ object Cars {
 
     /** Auto con colore fisso (ignorano la scelta del colore) e descrizione per il menu. */
     fun fixedColorLabel(type: Int): String? = when (type) {
-        GT2 -> "Colore: rosso (fisso)"
+        GT2, CAVALLINO -> "Colore: rosso (fisso)"
         else -> null
     }
 
