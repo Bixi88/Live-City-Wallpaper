@@ -98,7 +98,7 @@ object Cars {
             1 -> hyper(cv, p, path, u, K_HYPER, body, nt, lt, dist)
             2 -> hatch(cv, p, path, u, K_HATCH, body, nt, lt, dist)
             3 -> gt2(cv, p, path, u, K_GT2, nt, lt, dist) // sempre rossa: ignora il colore scelto
-            4 -> traced(cv, p, path, u, K_CAVALLINO, CavallinoArt, CavallinoArt.silRgb, nt, lt, dist, 0.64f)
+            4 -> traced(cv, p, path, u, K_CAVALLINO, CavallinoArt, color, nt, lt, dist, 0.64f)
             5 -> traced(cv, p, path, u, K_BEAST, BeastArt, color, nt, lt, dist, 0.56f)
             else -> suv(cv, p, path, u, K_SUV, body, nt, lt, dist) // fallback sicuro
         }
@@ -116,7 +116,7 @@ object Cars {
     private fun softPatch(cx: Float, cy: Float, rx: Float, ry: Float, c: Int, a: Float): RadialGradient {
         val g = RadialGradient(
             0f, 0f, 1f,
-            intArrayOf(withA(c, a), withA(c, a * 0.32f), withA(c, 0f)), lampStops, Shader.TileMode.CLAMP
+            intArrayOf(withA(c, a), withA(c, a * 0.35f), withA(c, 0f)), lampStops, Shader.TileMode.CLAMP
         )
         lampM.setScale(rx, ry)
         lampM.postTranslate(cx, cy)
@@ -167,7 +167,7 @@ object Cars {
             p.xfermode = null
             p.style = Paint.Style.FILL
             p.color = OPAQUE
-            p.shader = softPatch(cxp, top + h * 0.30f, w * 0.32f, h * 0.90f, lit, (0.50f * inten).coerceAtMost(0.7f))
+            p.shader = softPatch(cxp, top + h * 0.30f, w * 0.32f, h * 0.90f, lit, (0.62f * inten).coerceAtMost(0.7f))
             cv.drawPath(shape, p)
             // riflesso sottile sul bordo alto, dentro la sagoma
             cv.save()
@@ -645,7 +645,7 @@ object Cars {
 
     /** Auto con colore fisso (ignorano la scelta del colore) e descrizione per il menu. */
     fun fixedColorLabel(type: Int): String? = when (type) {
-        GT2, CAVALLINO -> "Colore: rosso (fisso)"
+        GT2 -> "Colore: rosso (fisso)"
         else -> null
     }
 
