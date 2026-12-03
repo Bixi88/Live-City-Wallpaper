@@ -58,6 +58,8 @@ class SceneRenderer {
         private const val PIF = 3.1415927f
         /** tan(inclinazione) = SNOW_TAN_K * velocità / H, ricavato dalla neve: 0.9 * 0.75 / 0.08 */
         private const val SNOW_TAN_K = 8.4375f
+        /** Inclinazione fissa della pioggia: tan(angolo dalla verticale), ~16° come nella reference. Indipendente dalla neve. */
+        private const val RAIN_TAN = 0.28f
         private const val TILE = 1.4f
     }
 
@@ -1110,23 +1112,23 @@ class SceneRenderer {
      * si sposta all'indietro con la velocità dell'auto: la velocità relativa è (-vx, vy), quindi la traccia sta lungo
      * quel vettore e tan(angolo dalla verticale) = vx / vy. La neve usa vx = 0.9 * velocità * (0.5..1) e vy = H * (0.05..0.11),
      * cioè in media tan = 0.675 * velocità / (0.08 * H) = SNOW_TAN_K * velocità / H (circa 50° alla velocità normale,
-     * 33° andando piano, 67° andando forte). La pioggia segue lo stesso rapporto vx/vy per ogni goccia: stessa
-     * inclinazione della neve, e tutte le gocce restano parallele.
+     * 33° andando piano, 67° andando forte). La pioggia NON usa più questa formula: ha un'inclinazione
+     * fissa (RAIN_TAN), uguale per tutte le gocce.
      */
     private fun precipTan(): Float = speedCur * SNOW_TAN_K / H
 
     private fun drawRain(cv: Canvas) {
         val n = ((80 + 520 * wi) * q).toInt().coerceAtMost(800)
         val len0 = H * 0.030f
-        val tanA = precipTan()
+        val tanA = RAIN_TAN
         var k = 0
         for (i in 0 until n) {
             val fall = H * (0.55f + 0.45f * prs[i])                  // velocità di caduta (px/s): gocce più vicine = più veloci
-            val drift = SNOW_TAN_K * fall / (0.9f * H)                // vx = tanA * fall, con windPos che integra 0.9 * velocità
             val y = fmod(pys[i] * H + lastT * fall, H + len0 * 2f) - len0 * 2f
-            val x = fmod(pxs[i] * W * 1.5f - windPos * drift, W * 1.5f) - W * 0.25f
+            // la goccia scorre verso sinistra di tanA per ogni px di caduta, quindi resta lungo la propria traccia
+            val x = fmod(pxs[i] * W * 1.5f - lastT * fall * tanA, W * 1.5f) - W * 0.25f
             val len = len0 * (0.6f + prs[i] * 0.8f)
-            // la traccia segue la velocità relativa: sale verso destra di tanA per ogni px in verticale
+            // la traccia sale verso destra di tanA per ogni px in verticale
             rainPts[k++] = x
             rainPts[k++] = y
             rainPts[k++] = x + len * tanA
