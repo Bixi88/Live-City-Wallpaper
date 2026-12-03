@@ -49,7 +49,7 @@ object Cars {
     private val K_HATCH = fit(3.840f, 0.9503f)    // Utilitaria: Lancia Ypsilon (2017), 3.840 mm
     private val K_GT2 = fit(5.050f, 1.1358f)      // GT2: Suzuki Escudo Pikes Peak '98, 5.050 mm (ala compresa)
     private val K_CAVALLINO = fit(4.358f, 1.0795f)  // Cavallino: Ferrari F40, 4.358 mm
-    private val K_BEAST = fit(4.084f, 0.9461f)    // Beast: Lotus Exige S3 V6, 4.084 mm (S1 3.785 / S2 3.810)
+    private val K_BEAST = fit(3.810f, 1.0f)       // Beast: Lotus Exige S2 (dalla foto, BeastPhoto), 3.810 mm (S1 3.785 / S3 4.084)
 
     // stato luci dei lampioni per il frame corrente (posizioni in unità u, relative al centro dell'auto)
     private var lampRel = FloatArray(4)
@@ -99,7 +99,7 @@ object Cars {
             2 -> hatch(cv, p, path, u, K_HATCH, body, nt, lt, dist)
             3 -> gt2(cv, p, path, u, K_GT2, nt, lt, dist) // sempre rossa: ignora il colore scelto
             4 -> traced(cv, p, path, u, K_CAVALLINO, CavallinoArt, CavallinoArt.silRgb, nt, lt, dist, 0.64f)
-            5 -> traced(cv, p, path, u, K_BEAST, BeastArt, color, nt, lt, dist, 0.56f)
+            5 -> tracedPhoto(cv, p, path, u, K_BEAST, color, nt, lt, dist, 0.59f)
             else -> suv(cv, p, path, u, K_SUV, body, nt, lt, dist) // fallback sicuro
         }
         p.style = Paint.Style.FILL
@@ -812,6 +812,66 @@ object Cars {
         rrect(cv, p, u, art.rx - 0.012f, art.ry - 0.020f, art.rx + 0.012f, art.ry + 0.020f, 0.005f)
         fill(p, withA(lerpC(0xDCE4EE, 0xFFFFFF, lt), 0.30f + 0.70f * lt))
         rrect(cv, p, u, art.fx - 0.030f, art.fy - 0.012f, art.fx + 0.020f, art.fy + 0.012f, 0.006f)
+        p.style = Paint.Style.FILL
+        bloom(cv, p, u, lt, art.fx, art.fy, art.rx, art.ry)
+    }
+
+    /** Disco del cerchione (ritagliato dalla foto) ruotato di `deg` gradi attorno al centro (x, y) in pixel. */
+    private fun rimPhoto(cv: Canvas, p: Paint, bmp: android.graphics.Bitmap, x: Float, y: Float, u: Float, deg: Float) {
+        val h = BeastPhoto.RIM_HALF * u
+        rf.set(x - h, y - h, x + h, y + h)
+        cv.save()
+        cv.rotate(deg, x, y)
+        cv.drawBitmap(bmp, null, rf, p)
+        cv.restore()
+    }
+
+    /**
+     * Beast dalla foto (BeastPhoto): la foto ritagliata ricolorata, luci dei lampioni e dei fari come le altre auto,
+     * cerchioni della foto che ruotano. Il filtro notte scurisce foto e cerchioni come le altre carrozzerie.
+     */
+    private fun tracedPhoto(
+        cv: Canvas, p: Paint, path: Path, roadU: Float, k: Float, color: Int, nt: Float, lt: Float, dist: Float, shadowW: Float
+    ) {
+        val art = BeastPhoto
+        val u = roadU * k       // unità dell'auto (scalata); `roadU` resta l'unità della strada
+        glow(cv, p, path, roadU, lt, art.fx * k, art.fy * k, art.rx * k, art.ry * k, dist, art.nose * k)
+        groundShadow(cv, p, u, shadowW)
+        val oldFilter = p.isFilterBitmap
+        p.style = Paint.Style.FILL
+        p.shader = null
+        p.xfermode = null
+        p.color = OPAQUE
+        p.isFilterBitmap = true
+        p.colorFilter = BeastPhoto.nightFilter(nt)
+        cv.save()
+        cv.scale(u, u)
+        cv.drawBitmap(art.body(color), null, art.bodyRect, p)
+        cv.restore()
+        p.colorFilter = null
+        p.isFilterBitmap = oldFilter
+        lampLight(cv, p, u, art.sil, k)
+        bodyLight(cv, p, u, lt, art.sil, art.fx, art.fy, art.rx, art.ry)
+        // ruote: dischi dei cerchioni dalla foto che girano (angolo dalla distanza percorsa)
+        val ra = dist / (art.rearR * u)
+        val fa = dist / (art.frontR * u)
+        p.style = Paint.Style.FILL
+        p.shader = null
+        p.xfermode = null
+        p.color = OPAQUE
+        p.isFilterBitmap = true
+        p.colorFilter = BeastPhoto.nightFilter(nt)
+        rimPhoto(cv, p, art.rimRear, art.rearX * u, art.rearY * u, u, Math.toDegrees(ra.toDouble()).toFloat() % 360f)
+        rimPhoto(cv, p, art.rimFront, art.frontX * u, art.frontY * u, u, Math.toDegrees(fa.toDouble()).toFloat() % 360f)
+        p.colorFilter = null
+        p.isFilterBitmap = oldFilter
+        // fanale e faro dipinti nella foto: di notte si accendono con le luci
+        if (lt > 0.02f) {
+            fill(p, withA(0xFF4A70, 0.85f * lt))
+            rrect(cv, p, u, art.rx - 0.010f, art.ry - 0.018f, art.rx + 0.010f, art.ry + 0.018f, 0.005f)
+            fill(p, withA(lerpC(0xDCE4EE, 0xFFFFFF, lt), 0.80f * lt))
+            rrect(cv, p, u, art.fx - 0.028f, art.fy - 0.011f, art.fx + 0.026f, art.fy + 0.011f, 0.006f)
+        }
         p.style = Paint.Style.FILL
         bloom(cv, p, u, lt, art.fx, art.fy, art.rx, art.ry)
     }
