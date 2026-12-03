@@ -56,6 +56,8 @@ class SceneRenderer {
         private val COOL = intArrayOf(0x7FB0D8, 0xE8C890, 0xA8B8F0, 0x9FD0F0)
         private val BOKEH = intArrayOf(0x3A8AA0, 0xB07A3A, 0x9A4A7A, 0xE0709A, 0x5CC8E0, 0xE8B050)
         private const val PIF = 3.1415927f
+        /** tan(inclinazione) = SNOW_TAN_K * velocità / H, ricavato dalla neve: 0.9 * 0.75 / 0.08 */
+        private const val SNOW_TAN_K = 8.4375f
         private const val TILE = 1.4f
     }
 
@@ -1103,25 +1105,36 @@ class SceneRenderer {
         p.shader = null
     }
 
+    /**
+     * Inclinazione della precipitazione (balistica). Una goccia cade con velocità verticale vy e, vista dall'auto,
+     * si sposta all'indietro con la velocità dell'auto: la velocità relativa è (-vx, vy), quindi la traccia sta lungo
+     * quel vettore e tan(angolo dalla verticale) = vx / vy. La neve usa vx = 0.9 * velocità * (0.5..1) e vy = H * (0.05..0.11),
+     * cioè in media tan = 0.675 * velocità / (0.08 * H) = SNOW_TAN_K * velocità / H (circa 50° alla velocità normale,
+     * 33° andando piano, 67° andando forte). La pioggia segue lo stesso rapporto vx/vy per ogni goccia: stessa
+     * inclinazione della neve, e tutte le gocce restano parallele.
+     */
+    private fun precipTan(): Float = speedCur * SNOW_TAN_K / H
+
     private fun drawRain(cv: Canvas) {
         val n = ((80 + 520 * wi) * q).toInt().coerceAtMost(800)
-        val len0 = H * 0.028f
-        val windV = speedCur * 0.9f
+        val len0 = H * 0.030f
+        val tanA = precipTan()
         var k = 0
         for (i in 0 until n) {
-            val fall = H * (0.9f + 0.7f * prs[i])
-            val y = fmod(pys[i] * H + lastT * fall, H + len0) - len0
-            val x = fmod(pxs[i] * W * 1.5f - windPos * (0.7f + 0.5f * prs[i]), W * 1.5f) - W * 0.25f
+            val fall = H * (0.55f + 0.45f * prs[i])                  // velocità di caduta (px/s): gocce più vicine = più veloci
+            val drift = SNOW_TAN_K * fall / (0.9f * H)                // vx = tanA * fall, con windPos che integra 0.9 * velocità
+            val y = fmod(pys[i] * H + lastT * fall, H + len0 * 2f) - len0 * 2f
+            val x = fmod(pxs[i] * W * 1.5f - windPos * drift, W * 1.5f) - W * 0.25f
             val len = len0 * (0.6f + prs[i] * 0.8f)
-            val slope = windV * (0.7f + 0.5f * prs[i]) / fall
+            // la traccia segue la velocità relativa: sale verso destra di tanA per ogni px in verticale
             rainPts[k++] = x
             rainPts[k++] = y
-            rainPts[k++] = x + len * slope
+            rainPts[k++] = x + len * tanA
             rainPts[k++] = y - len
         }
         p.style = Paint.Style.STROKE
         p.strokeCap = Paint.Cap.ROUND
-        p.strokeWidth = max(1.5f, 2.2f * dens)
+        p.strokeWidth = max(1.5f, 2.0f * dens)
         p.color = withA(lerpC(0xBFD0F0, 0x8090B0, night * 0.5f), 0.55f)
         cv.drawLines(rainPts, 0, k, p)
         p.style = Paint.Style.FILL
