@@ -27,6 +27,31 @@ object Cars {
         0xF2F2F2, 0x1C1C22, 0xB0B6BF, 0xD32F2F, 0xF57C00,
         0xFBC02D, 0x2E9E4F, 0x2962FF, 0x8E44AD
     )
+
+    // Palette dedicate (stesso ordine di COLORS): Beast = colori pieni e brillanti da Lotus Exige
+    // (bianco, Starlight Black, argento, Ardent Red, Chrome Orange, Hethel Yellow, verde, Laser Blue, viola);
+    // Cavallino = colori Ferrari (Rosso Corsa, Nero, Giallo Modena, Grigio Silverstone).
+    val BEAST_COLORS = intArrayOf(
+        0xF6F6F2, 0x121216, 0xCDD2DA, 0xE5101C, 0xFF6A00,
+        0xFFD200, 0x12A845, 0x0A5CE0, 0x7B2CBF
+    )
+    val CAV_COLORS = intArrayOf(
+        0xF2F2F2, 0x17171B, 0x8C9094, 0xCD1E1A, 0xF57C00,
+        0xFFCF00, 0x2E9E4F, 0x2962FF, 0x8E44AD
+    )
+
+    /** Colori mostrati e usati per un'auto (stessi indici di COLORS). */
+    fun paletteFor(type: Int): IntArray = when (type) {
+        CAVALLINO -> CAV_COLORS
+        BEAST -> BEAST_COLORS
+        else -> COLORS
+    }
+
+    /** Colore scelto (uno di COLORS) -> colore effettivo nella palette dell'auto. */
+    private fun paletteColor(type: Int, color: Int): Int {
+        val i = COLORS.indexOf(color and 0xFFFFFF)
+        return if (i < 0) color else paletteFor(type)[i]
+    }
     private val SUV_BODY = floatArrayOf(
         -0.472f, -0.115f, -0.476f, -0.285f, -0.468f, -0.372f, -0.452f, -0.380f, 0.115f, -0.380f,
         0.18f, -0.275f, 0.445f, -0.250f, 0.472f, -0.235f, 0.472f, -0.115f
@@ -91,15 +116,16 @@ object Cars {
         lampRel = lamps
         lampN = lampCount.coerceAtMost(lamps.size)
         lampOnV = lampOn
-        val body = lerpC(shade(color, 1f - 0.40f * nt), 0x33406A, 0.12f * nt) or OPAQUE
-        litBase = color
+        val col = paletteColor(type, color)
+        val body = lerpC(shade(col, 1f - 0.40f * nt), 0x33406A, 0.12f * nt) or OPAQUE
+        litBase = col
         when (type) {
             0 -> suv(cv, p, path, u, K_SUV, body, nt, lt, dist)
             1 -> hyper(cv, p, path, u, K_HYPER, body, nt, lt, dist)
             2 -> hatch(cv, p, path, u, K_HATCH, body, nt, lt, dist)
             3 -> gt2(cv, p, path, u, K_GT2, nt, lt, dist) // sempre rossa: ignora il colore scelto
-            4 -> traced(cv, p, path, u, K_CAVALLINO, CavallinoArt, CavallinoArt.silRgb, nt, lt, dist, 0.64f)
-            5 -> tracedPhoto(cv, p, path, u, K_BEAST, color, nt, lt, dist, 0.59f)
+            4 -> traced(cv, p, path, u, K_CAVALLINO, CavallinoArt, col, nt, lt, dist, 0.64f)
+            5 -> tracedPhoto(cv, p, path, u, K_BEAST, col, nt, lt, dist, 0.59f)
             else -> suv(cv, p, path, u, K_SUV, body, nt, lt, dist) // fallback sicuro
         }
         p.style = Paint.Style.FILL
@@ -647,13 +673,13 @@ object Cars {
     }
 
 
-    // ---------- Cavallino e Beast (vettorializzate da illustrazioni, colore fisso) ----------
+    // ---------- Cavallino (vettorializzato) e Beast (foto) ----------
     const val CAVALLINO = 4
     const val BEAST = 5
 
     /** Auto con colore fisso (ignorano la scelta del colore) e descrizione per il menu. */
     fun fixedColorLabel(type: Int): String? = when (type) {
-        GT2, CAVALLINO -> "Colore: rosso (fisso)"
+        GT2 -> "Colore: rosso (fisso)"
         else -> null
     }
 
@@ -670,7 +696,6 @@ object Cars {
     }
 
     private val tonesCav: FloatArray by lazy { computeTones(CavallinoArt) }
-    private val tonesBeast: FloatArray by lazy { computeTones(BeastArt) }
 
     /**
      * Per ogni livello dell'illustrazione: rapporto di luminosità rispetto alla carrozzeria di base se è un tono di
@@ -738,36 +763,11 @@ object Cars {
         p.style = Paint.Style.FILL
     }
 
-    /** Ruota della Beast: gomma nera, cerchio scuro con tante razze sottili grigie (girano), mozzo giallo. */
-    private fun wheelBeast(cv: Canvas, p: Paint, x: Float, y: Float, rt: Float, ang: Float, nt: Float) {
-        p.style = Paint.Style.FILL
-        p.shader = null
-        p.color = 0xFF0C0C0F.toInt()
-        cv.drawCircle(x, y, rt, p)
-        stroke(p, rt * 0.04f, lerpC(0x4A4A52, 0x26262C, nt) or OPAQUE)
-        cv.drawCircle(x, y, rt * 0.93f, p)
-        fill(p, 0xFF1B1B1F.toInt())
-        cv.drawCircle(x, y, rt * 0.84f, p)
-        stroke(p, rt * 0.028f, lerpC(0x7A7A82, 0x44444A, nt) or OPAQUE)
-        for (i in 0 until 20) {
-            val a = ang + i * 0.31415927f
-            val b = a - 0.22f
-            cv.drawLine(x + cos(a) * rt * 0.14f, y + sin(a) * rt * 0.14f, x + cos(b) * rt * 0.80f, y + sin(b) * rt * 0.80f, p)
-        }
-        stroke(p, rt * 0.05f, lerpC(0x5C5C64, 0x34343A, nt) or OPAQUE)
-        cv.drawCircle(x, y, rt * 0.81f, p)
-        fill(p, 0xFF2A2A30.toInt())
-        cv.drawCircle(x, y, rt * 0.13f, p)
-        fill(p, lerpC(0xE6C81E, 0x8A7A14, nt) or OPAQUE)
-        cv.drawCircle(x, y, rt * 0.085f, p)
-        p.style = Paint.Style.FILL
-    }
-
     /** Auto vettorializzata (TracedArt): luce fari sotto, sagoma + zone di colore, luci sul corpo, ruote, fari/fanali, bagliore. */
     private fun traced(
         cv: Canvas, p: Paint, path: Path, roadU: Float, k: Float, art: TracedArt, color: Int, nt: Float, lt: Float, dist: Float, shadowW: Float
     ) {
-        val tones = if (art === BeastArt) tonesBeast else tonesCav
+        val tones = tonesCav
         val u = roadU * k       // unità dell'auto (scalata); `roadU` resta l'unità della strada
         glow(cv, p, path, roadU, lt, art.fx * k, art.fy * k, art.rx * k, art.ry * k, dist, art.nose * k)
         groundShadow(cv, p, u, shadowW)
@@ -782,14 +782,6 @@ object Cars {
             p.color = if (r >= 0f) tracedColor(toneColor(color, r), 0, nt) else tracedColor(art.layerRgb[i], art.layerKind[i], nt)
             cv.drawPath(art.layers[i], p)
         }
-        if (art === F40Art) {
-            // contorno continuo attorno alla sagoma (stile cartoon dell'illustrazione)
-            p.style = Paint.Style.STROKE
-            p.strokeWidth = 0.0035f
-            p.strokeJoin = Paint.Join.ROUND
-            p.color = 0xFF090204.toInt()
-            cv.drawPath(art.sil, p)
-        }
         cv.restore()
         p.style = Paint.Style.FILL
         p.shader = null
@@ -797,16 +789,10 @@ object Cars {
         lampLight(cv, p, u, art.sil, k)
         bodyLight(cv, p, u, lt, art.sil, art.fx, art.fy, art.rx, art.ry)
         // ruote (centro e raggio in u, angolo dalla distanza percorsa)
-        val beast = art === BeastArt
         val ra = dist / (art.rearR * u)
         val fa = dist / (art.frontR * u)
-        if (beast) {
-            wheelBeast(cv, p, art.rearX * u, art.rearY * u, art.rearR * u, ra, nt)
-            wheelBeast(cv, p, art.frontX * u, art.frontY * u, art.frontR * u, fa, nt)
-        } else {
-            wheelCav(cv, p, art.rearX * u, art.rearY * u, art.rearR * u, ra, nt)
-            wheelCav(cv, p, art.frontX * u, art.frontY * u, art.frontR * u, fa, nt)
-        }
+        wheelCav(cv, p, art.rearX * u, art.rearY * u, art.rearR * u, ra, nt)
+        wheelCav(cv, p, art.frontX * u, art.frontY * u, art.frontR * u, fa, nt)
         // fanale e faro (si accendono con le luci)
         fill(p, lerpC(0xB02840, 0xFF4A70, lt) or OPAQUE)
         rrect(cv, p, u, art.rx - 0.012f, art.ry - 0.020f, art.rx + 0.012f, art.ry + 0.020f, 0.005f)

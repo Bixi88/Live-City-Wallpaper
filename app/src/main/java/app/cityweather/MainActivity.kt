@@ -412,7 +412,7 @@ class MainActivity : Activity() {
         parent.addView(sw, lp)
     }
 
-    private fun colorDots(parent: LinearLayout, sel: Int, allowed: IntArray? = null, onPick: (Int) -> Unit) {
+    private fun colorDots(parent: LinearLayout, sel: Int, allowed: IntArray? = null, palette: IntArray = Cars.COLORS, onPick: (Int) -> Unit) {
         val hs = HorizontalScrollView(this)
         hs.isHorizontalScrollBarEnabled = false
         keepHScroll("colori", hs)
@@ -423,7 +423,7 @@ class MainActivity : Activity() {
             val v = View(this)
             val g = GradientDrawable()
             g.shape = GradientDrawable.OVAL
-            g.setColor(Cars.COLORS[i] or 0xFF000000.toInt())
+            g.setColor(palette[i] or 0xFF000000.toInt())
             g.setStroke(dp(3), if (i == sel) Color.WHITE else 0xFF3A3A4A.toInt())
             v.background = g
             v.setOnClickListener { onPick(i) }
@@ -532,7 +532,7 @@ class MainActivity : Activity() {
             label(car, fixedLbl)
         } else {
             label(car, "Colore")
-            colorDots(car, Cars.effectiveColor(c.car, c.carColor), Cars.allowedColors(c.car)) { i ->
+            colorDots(car, Cars.effectiveColor(c.car, c.carColor), Cars.allowedColors(c.car), Cars.paletteFor(c.car)) { i ->
                 put { putInt("carColorIdx", i) }
                 render()
             }
