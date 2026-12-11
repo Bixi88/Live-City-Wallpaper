@@ -908,9 +908,25 @@ object Cars {
         p.isFilterBitmap = true
         p.colorFilter = BeastPhoto.nightFilter(nt)
         val ra = dist / (art.tyreR * u)
-        val fa = dist / (art.tyreR * u)
-        rimPhoto2(cv, p, art.rimRear, art.rearX * u, art.rearY * u, u, Math.toDegrees(ra.toDouble()).toFloat() % 360f)
-        rimPhoto2(cv, p, art.rimFront, art.frontX * u, art.frontY * u, u, Math.toDegrees(fa.toDouble()).toFloat() % 360f)
+        // velocità angolare per frame: a 60 fps le 16 razze passano sopra il passo di campionamento e sembrano girare
+        // a velocità diverse (razze lente/indietro, scritte e bulloni veloci). Oltre una certa velocità si sfuma verso il cerchione "mosso".
+        val step = Math.abs(ra - lastRa)
+        lastRa = ra
+        val sm = if (step > 0.6f) lastBlur else (step - 0.05f) / 0.17f
+        val blur = sm.coerceIn(0f, 1f)
+        lastBlur = blur
+        for (w in 0..1) {
+            val x = (if (w == 0) art.rearX else art.frontX) * u
+            val y = (if (w == 0) art.rearY else art.frontY) * u
+            val deg = Math.toDegrees(ra.toDouble()).toFloat() % 360f
+            p.alpha = 255
+            if (blur < 0.98f) rimPhoto2(cv, p, if (w == 0) art.rimRear else art.rimFront, x, y, u, deg)
+            if (blur > 0.02f) {
+                p.alpha = (255 * blur).toInt()
+                rimPhoto2(cv, p, if (w == 0) art.rimRearBlur else art.rimFrontBlur, x, y, u, 0f)
+                p.alpha = 255
+            }
+        }
         p.colorFilter = null
         p.isFilterBitmap = oldFilter
         // fari e fanali: si accendono di notte
@@ -928,6 +944,9 @@ object Cars {
         p.style = Paint.Style.FILL
         bloom(cv, p, u, lt, art.fx, art.fy, art.rx, art.ry)
     }
+
+    private var lastRa = 0f
+    private var lastBlur = 0f
 
     private fun rimPhoto2(cv: Canvas, p: Paint, bmp: android.graphics.Bitmap, x: Float, y: Float, u: Float, deg: Float) {
         val h = YRallyPhoto.RIM_HALF * u
