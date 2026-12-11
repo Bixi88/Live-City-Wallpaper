@@ -21,7 +21,7 @@ import kotlin.math.sin
  * Misure in frazioni di u (lunghezza del veicolo), y negativa = verso l'alto.
  */
 object Cars {
-    val NAMES = arrayOf("SUV del deserto", "Supercar", "Utilitaria", "GT2", "Cavallino", "Beast")
+    val NAMES = arrayOf("SUV del deserto", "Supercar", "Utilitaria", "GT2", "Cavallino", "Beast", "Y Rally")
     val COLOR_NAMES = arrayOf("Bianco", "Nero", "Argento", "Rosso", "Arancio", "Giallo", "Verde", "Blu", "Viola")
     val COLORS = intArrayOf(
         0xF2F2F2, 0x1C1C22, 0xB0B6BF, 0xD32F2F, 0xF57C00,
@@ -74,6 +74,7 @@ object Cars {
     private val K_HATCH = fit(3.840f, 0.9503f)    // Utilitaria: Lancia Ypsilon (2017), 3.840 mm
     private val K_GT2 = fit(5.050f, 1.1358f)      // GT2: Suzuki Escudo Pikes Peak '98, 5.050 mm (ala compresa)
     private val K_CAVALLINO = fit(4.358f, 1.0795f)  // Cavallino: Ferrari F40, 4.358 mm
+    private val K_YRALLY = fit(3.900f, 1.0f)      // Y Rally: Lancia Ypsilon (3.840 mm) con parafanghi allargati da rally, ~3.90 m
     private val K_BEAST = fit(3.810f, 1.0f)       // Beast: Lotus Exige S2 (dalla foto, BeastPhoto), 3.810 mm (S1 3.785 / S3 4.084)
 
     // stato luci dei lampioni per il frame corrente (posizioni in unità u, relative al centro dell'auto)
@@ -126,6 +127,7 @@ object Cars {
             3 -> gt2(cv, p, path, u, K_GT2, nt, lt, dist) // sempre rossa: ignora il colore scelto
             4 -> traced(cv, p, path, u, K_CAVALLINO, CavallinoArt, col, nt, lt, dist, 0.64f)
             5 -> tracedPhoto(cv, p, path, u, K_BEAST, col, nt, lt, dist, 0.59f)
+            6 -> yRally(cv, p, path, u, K_YRALLY, col, nt, lt, dist, 0.60f)
             else -> suv(cv, p, path, u, K_SUV, body, nt, lt, dist) // fallback sicuro
         }
         p.style = Paint.Style.FILL
@@ -676,6 +678,7 @@ object Cars {
     // ---------- Cavallino (vettorializzato) e Beast (foto) ----------
     const val CAVALLINO = 4
     const val BEAST = 5
+    const val Y_RALLY = 6
 
     /** Auto con colore fisso (ignorano la scelta del colore) e descrizione per il menu. */
     fun fixedColorLabel(type: Int): String? = when (type) {
@@ -686,6 +689,7 @@ object Cars {
     /** Colori scelgibili per un'auto (indici di COLORS); null = tutti. Cavallino: rosso, nero, giallo e grigio (argento). */
     fun allowedColors(type: Int): IntArray? = when (type) {
         CAVALLINO -> intArrayOf(3, 1, 5, 2)
+        Y_RALLY -> intArrayOf(0, 1)   // solo bianco e nero
         else -> null
     }
 
@@ -860,6 +864,78 @@ object Cars {
         }
         p.style = Paint.Style.FILL
         bloom(cv, p, u, lt, art.fx, art.fy, art.rx, art.ry)
+    }
+
+    /** Y Rally (Lancia Ypsilon da rally, foto bianca/nera): luci dei fari e dei lampioni come le altre auto, cerchioni che girano. */
+    private fun yRally(
+        cv: Canvas, p: Paint, path: Path, roadU: Float, k: Float, color: Int, nt: Float, lt: Float, dist: Float, shadowW: Float
+    ) {
+        val art = YRallyPhoto
+        val u = roadU * k
+        glow(cv, p, path, roadU, lt, art.fx * k, art.fy * k, art.rx * k, art.ry * k, dist, art.nose * k)
+        groundShadow(cv, p, u, shadowW)
+        val oldFilter = p.isFilterBitmap
+        p.style = Paint.Style.FILL
+        p.shader = null
+        p.xfermode = null
+        p.color = OPAQUE
+        p.isFilterBitmap = true
+        p.colorFilter = BeastPhoto.nightFilter(nt)
+        cv.save()
+        cv.scale(u, u)
+        cv.drawBitmap(art.body(color), null, art.bodyRect, p)
+        cv.restore()
+        p.colorFilter = null
+        // vernice chiara: bodyShade dà volume (più scuro verso le minigonne) come sulle altre auto
+        bodyShade(cv, p, u, art.sil)
+        lampLight(cv, p, u, art.sil, k)
+        bodyLight(cv, p, u, lt, art.sil, art.fx, art.fy, art.rx, art.ry)
+        // ruote: disco freno e pinza ferma dietro, cerchione della foto che gira
+        val tr = art.tyreR * u
+        for (w in 0..1) {
+            val x = (if (w == 0) art.rearX else art.frontX) * u
+            val y = (if (w == 0) art.rearY else art.frontY) * u
+            fill(p, lerpC(0x6A6C70, 0x2E3034, nt) or OPAQUE)
+            cv.drawCircle(x, y, art.rimR * u * 0.80f, p)
+            stroke(p, tr * 0.11f, lerpC(0xC8281E, 0x6A1610, nt) or OPAQUE)
+            p.strokeCap = Paint.Cap.BUTT
+            rf.set(x - tr * 0.50f, y - tr * 0.50f, x + tr * 0.50f, y + tr * 0.50f)
+            cv.drawArc(rf, -75f, 60f, false, p)
+        }
+        p.style = Paint.Style.FILL
+        p.shader = null
+        p.color = OPAQUE
+        p.isFilterBitmap = true
+        p.colorFilter = BeastPhoto.nightFilter(nt)
+        val ra = dist / (art.tyreR * u)
+        val fa = dist / (art.tyreR * u)
+        rimPhoto2(cv, p, art.rimRear, art.rearX * u, art.rearY * u, u, Math.toDegrees(ra.toDouble()).toFloat() % 360f)
+        rimPhoto2(cv, p, art.rimFront, art.frontX * u, art.frontY * u, u, Math.toDegrees(fa.toDouble()).toFloat() % 360f)
+        p.colorFilter = null
+        p.isFilterBitmap = oldFilter
+        // fari e fanali: si accendono di notte
+        if (lt > 0.02f) {
+            p.style = Paint.Style.FILL
+            p.shader = null
+            cv.save()
+            cv.scale(u, u)
+            p.color = withA(lerpC(0xDCE4EE, 0xFFFFFF, lt), 0.85f * lt)
+            cv.drawPath(art.headLamp, p)
+            p.color = withA(0xFF4A70, 0.85f * lt)
+            cv.drawPath(art.tailLamp, p)
+            cv.restore()
+        }
+        p.style = Paint.Style.FILL
+        bloom(cv, p, u, lt, art.fx, art.fy, art.rx, art.ry)
+    }
+
+    private fun rimPhoto2(cv: Canvas, p: Paint, bmp: android.graphics.Bitmap, x: Float, y: Float, u: Float, deg: Float) {
+        val h = YRallyPhoto.RIM_HALF * u
+        rf.set(x - h, y - h, x + h, y + h)
+        cv.save()
+        cv.rotate(deg, x, y)
+        cv.drawBitmap(bmp, null, rf, p)
+        cv.restore()
     }
 
     // ---------- SUV ----------
