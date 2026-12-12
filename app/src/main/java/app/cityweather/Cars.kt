@@ -208,7 +208,7 @@ object Cars {
             p.style = Paint.Style.STROKE
             p.strokeCap = Paint.Cap.ROUND
             p.strokeJoin = Paint.Join.ROUND
-            val a = (0.45f * inten * (0.35f + 0.65f * inten)).coerceAtMost(0.46f)
+            val a = (0.81f * inten * (0.35f + 0.65f * inten)).coerceAtMost(0.83f)  // 90% della luminosità originale
             fun roofGradient(alpha: Float) = LinearGradient(
                 cxp - w * 0.48f, 0f, cxp + w * 0.48f, 0f,
                 intArrayOf(
@@ -218,11 +218,11 @@ object Cars {
                 floatArrayOf(0f, 0.16f, 0.84f, 1f), Shader.TileMode.CLAMP
             )
             // alone largo e debole: rende la linea leggibile anche sulle carrozzerie gialle/chiare
-            p.strokeWidth = (h * 0.055f).coerceAtLeast(0.006f)
-            p.shader = roofGradient(a * 0.30f)
+            p.strokeWidth = (h * 0.030f).coerceAtLeast(0.0035f)
+            p.shader = roofGradient(a * 0.22f)
             cv.drawPath(shape, p)
             // tratto principale
-            p.strokeWidth = (h * 0.026f).coerceAtLeast(0.0036f)
+            p.strokeWidth = (h * 0.014f).coerceAtLeast(0.0020f)  // linea sottile, quasi metà di prima
             p.shader = roofGradient(a)
             cv.drawPath(shape, p)
             cv.restore()
