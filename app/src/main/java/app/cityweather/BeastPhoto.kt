@@ -35,8 +35,8 @@ object BeastPhoto {
     val frontX = gx(1034f)        // centro del cerchione anteriore
     val frontY = gy(481f)
     val frontR = 92f / S
-    val fx = gx(1170f)           // faro anteriore
-    val fy = gy(365f)
+    val fx = gx(1155f)           // faro anteriore
+    val fy = gy(382f)
     val rx = gx(140f)            // fanale posteriore
     val ry = gy(330f)
     val nose = gx(1241f)         // punto più avanzato del muso

@@ -35,8 +35,8 @@ object CavallinoPhoto {
     val frontX = gx(998f)         // centro del cerchione anteriore
     val frontY = gy(455f)
     val frontR = 82f / S
-    val fx = gx(1225f)           // faro anteriore
-    val fy = gy(385f)
+    val fx = gx(1205f)           // faro anteriore
+    val fy = gy(402f)
     val rx = gx(95f)             // fanale posteriore
     val ry = gy(360f)
     val nose = gx(1256f)         // punto più avanzato del muso
