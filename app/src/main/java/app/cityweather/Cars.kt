@@ -818,19 +818,59 @@ object Cars {
         bloom(cv, p, u, lt, art.fx, art.fy, art.rx, art.ry)
     }
 
-    /** Disco del cerchione (ritagliato dalla foto) ruotato di `deg` gradi attorno al centro (x, y) in pixel. */
-    private fun rimPhoto(cv: Canvas, p: Paint, bmp: android.graphics.Bitmap, x: Float, y: Float, u: Float, deg: Float) {
-        val h = BeastPhoto.RIM_HALF * u
-        rf.set(x - h, y - h, x + h, y + h)
-        cv.save()
-        cv.rotate(deg, x, y)
-        cv.drawBitmap(bmp, null, rf, p)
-        cv.restore()
+    /**
+     * Ruota della Beast disegnata come cerchio perfetto (gomma, disco freno fermo, 10 razze nere che ruotano attorno
+     * al mozzo): nella foto le ruote sono leggermente ellittiche, quindi un disco ritagliato girerebbe storto.
+     * Centro (x, y) e raggio gomma `rt` in pixel, `ang` in radianti, `nt` = quanto è buio.
+     */
+    private fun wheelBeast(cv: Canvas, p: Paint, x: Float, y: Float, rt: Float, ang: Float, nt: Float) {
+        p.style = Paint.Style.FILL
+        p.shader = null
+        p.xfermode = null
+        p.colorFilter = null
+        // gomma e fianco
+        fill(p, lerpC(0x1B1C1F, 0x0E0E11, nt) or OPAQUE)
+        cv.drawCircle(x, y, rt, p)
+        stroke(p, rt * 0.03f, lerpC(0x33353A, 0x1A1B1F, nt) or OPAQUE)
+        cv.drawCircle(x, y, rt * 0.93f, p)
+        // canale del cerchio
+        val rr = rt * 0.74f
+        fill(p, lerpC(0x232428, 0x121316, nt) or OPAQUE)
+        cv.drawCircle(x, y, rr, p)
+        stroke(p, rt * 0.035f, lerpC(0x55575E, 0x2C2E33, nt) or OPAQUE)
+        cv.drawCircle(x, y, rr * 0.98f, p)
+        // disco freno (fermo) e pinza
+        fill(p, lerpC(0x8E9094, 0x4A4C50, nt) or OPAQUE)
+        cv.drawCircle(x, y, rt * 0.47f, p)
+        fill(p, lerpC(0x3A3B3F, 0x1E1F22, nt) or OPAQUE)
+        cv.drawCircle(x, y, rt * 0.20f, p)
+        // 10 razze che ruotano
+        stroke(p, rt * 0.085f, lerpC(0x17181B, 0x0C0C0E, nt) or OPAQUE)
+        p.strokeCap = Paint.Cap.ROUND
+        for (k in 0 until 10) {
+            val a = ang + k * 0.6283185f
+            cv.drawLine(
+                x + cos(a) * rt * 0.13f, y + sin(a) * rt * 0.13f,
+                x + cos(a) * rr * 0.94f, y + sin(a) * rr * 0.94f, p
+            )
+        }
+        p.strokeCap = Paint.Cap.BUTT
+        // mozzo e bulloni
+        fill(p, lerpC(0x26272B, 0x141518, nt) or OPAQUE)
+        cv.drawCircle(x, y, rt * 0.16f, p)
+        stroke(p, rt * 0.02f, lerpC(0x6A6C72, 0x35373C, nt) or OPAQUE)
+        cv.drawCircle(x, y, rt * 0.16f, p)
+        fill(p, lerpC(0x9A9CA0, 0x55575C, nt) or OPAQUE)
+        for (k in 0 until 4) {
+            val a = ang + k * 1.5707963f + 0.7853982f
+            cv.drawCircle(x + cos(a) * rt * 0.105f, y + sin(a) * rt * 0.105f, rt * 0.028f, p)
+        }
+        p.style = Paint.Style.FILL
     }
 
     /**
      * Beast dalla foto (BeastPhoto): la foto ritagliata ricolorata, luci dei lampioni e dei fari come le altre auto,
-     * cerchioni della foto che ruotano. Il filtro notte scurisce foto e cerchioni come le altre carrozzerie.
+     * ruote disegnate a cerchio perfetto (wheelBeast). Il filtro notte scurisce la foto come le altre carrozzerie.
      */
     private fun tracedPhoto(
         cv: Canvas, p: Paint, path: Path, roadU: Float, k: Float, color: Int, nt: Float, lt: Float, dist: Float, shadowW: Float
@@ -854,19 +894,11 @@ object Cars {
         p.isFilterBitmap = oldFilter
         lampLight(cv, p, u, art.sil, k)
         bodyLight(cv, p, u, lt, art.sil, art.fx, art.fy, art.rx, art.ry)
-        // ruote: dischi dei cerchioni dalla foto che girano (angolo dalla distanza percorsa)
+        // ruote a cerchio perfetto (angolo dalla distanza percorsa)
         val ra = dist / (art.rearR * u)
         val fa = dist / (art.frontR * u)
-        p.style = Paint.Style.FILL
-        p.shader = null
-        p.xfermode = null
-        p.color = OPAQUE
-        p.isFilterBitmap = true
-        p.colorFilter = BeastPhoto.nightFilter(nt)
-        rimPhoto(cv, p, art.rimRear, art.rearX * u, art.rearY * u, u, Math.toDegrees(ra.toDouble()).toFloat() % 360f)
-        rimPhoto(cv, p, art.rimFront, art.frontX * u, art.frontY * u, u, Math.toDegrees(fa.toDouble()).toFloat() % 360f)
-        p.colorFilter = null
-        p.isFilterBitmap = oldFilter
+        wheelBeast(cv, p, art.rearX * u, art.rearY * u, art.rearR * u, ra, nt)
+        wheelBeast(cv, p, art.frontX * u, art.frontY * u, art.frontR * u, fa, nt)
         // fanale e faro dipinti nella foto: di notte si accendono con le luci
         if (lt > 0.02f) {
             fill(p, withA(0xFF4A70, 0.85f * lt))
