@@ -208,7 +208,7 @@ object Cars {
             p.style = Paint.Style.STROKE
             p.strokeCap = Paint.Cap.ROUND
             p.strokeJoin = Paint.Join.ROUND
-            val a = (0.90f * inten * (0.35f + 0.65f * inten)).coerceAtMost(0.92f)
+            val a = (0.45f * inten * (0.35f + 0.65f * inten)).coerceAtMost(0.46f)
             fun roofGradient(alpha: Float) = LinearGradient(
                 cxp - w * 0.48f, 0f, cxp + w * 0.48f, 0f,
                 intArrayOf(
