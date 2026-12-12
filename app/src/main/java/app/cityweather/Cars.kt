@@ -164,7 +164,8 @@ object Cars {
      *  - luce diffusa: macchia ellittica a tre stop (pieno, circa un terzo, zero) in cui la vernice si schiarisce verso il
      *    proprio colore illuminato di caldo, forte in alto e debole in basso; il centro si sposta di 0.62·d (limitato),
      *    quindi la macchia resta sempre sul corpo e scivola più lenta del lampione;
-     *  - riflesso: tratto sottile quasi bianco/azzurro sul bordo alto (tetto/spalla), con alpha morbido, separato dal resto.
+     *  - riflesso: linea quasi bianco/azzurra sul profilo superiore (parabrezza, tetto e coda), con un
+     *    alone morbido sotto il tratto principale; quando il lampione è sopra l'auto arriva fino al posteriore.
      * Le intensità di più lampioni si sommano (la finestra ne lascia al massimo due) e l'alpha finale è limitato.
      * `shape` = sagoma in unità u.
      */
@@ -190,28 +191,39 @@ object Cars {
             if (d <= -radius || d >= radius) continue
             val inten = cos(d / radius * 1.5707964f) * lampOnV
             if (inten <= 0.02f) continue
-            val cxp = mid + (d * 0.62f).coerceIn(-w * 0.24f, w * 0.24f)
+            val cxp = mid + (d * 0.62f).coerceIn(-w * 0.20f, w * 0.20f)
             // luce diffusa
             p.xfermode = null
             p.style = Paint.Style.FILL
             p.color = OPAQUE
-            p.shader = softPatch(cxp, top + h * 0.30f, w * 0.32f, h * 0.90f, lit, (0.62f * inten).coerceAtMost(0.7f))
+            p.shader = softPatch(cxp, top + h * 0.30f, w * 0.38f, h * 0.90f, lit, (0.66f * inten).coerceAtMost(0.72f))
             cv.drawPath(shape, p)
             // Riflesso bianco sul profilo superiore REALE della vettura.
-            // Si traccia la sagoma specifica del modello e si limita il tratto alla fascia alta:
-            // cofano/parabrezza/tetto seguono così le curve proprie di ogni auto, senza una riga orizzontale comune.
+            // La fascia arriva al 36% dell'altezza: con il vecchio 19% sulle auto con ala o coda bassa
+            // (GT2, Cavallino, Beast) la linea si fermava sul tetto e non raggiungeva il posteriore.
+            // Il gradiente ha un tratto centrale quasi costante, così quando il lampione è sopra
+            // l'auto la luce percorre parabrezza, tetto e coda invece di essere solo un breve segmento.
             cv.save()
-            cv.clipRect(lampB.left - w * 0.02f, top - h * 0.025f, lampB.right + w * 0.02f, top + h * 0.19f)
+            cv.clipRect(lampB.left - w * 0.02f, top - h * 0.025f, lampB.right + w * 0.02f, top + h * 0.36f)
             p.style = Paint.Style.STROKE
             p.strokeCap = Paint.Cap.ROUND
             p.strokeJoin = Paint.Join.ROUND
-            p.strokeWidth = (h * 0.018f).coerceAtLeast(0.0028f)
-            val a = (0.68f * inten * inten).coerceAtMost(0.78f)
-            p.shader = LinearGradient(
-                cxp - w * 0.23f, 0f, cxp + w * 0.23f, 0f,
-                intArrayOf(withA(0xF0F8FF, 0f), withA(0xF0F8FF, a), withA(0xF0F8FF, 0f)),
-                floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
+            val a = (0.90f * inten * (0.35f + 0.65f * inten)).coerceAtMost(0.92f)
+            fun roofGradient(alpha: Float) = LinearGradient(
+                cxp - w * 0.48f, 0f, cxp + w * 0.48f, 0f,
+                intArrayOf(
+                    withA(0xF0F8FF, 0f), withA(0xF0F8FF, alpha),
+                    withA(0xF0F8FF, alpha), withA(0xF0F8FF, 0f)
+                ),
+                floatArrayOf(0f, 0.16f, 0.84f, 1f), Shader.TileMode.CLAMP
             )
+            // alone largo e debole: rende la linea leggibile anche sulle carrozzerie gialle/chiare
+            p.strokeWidth = (h * 0.055f).coerceAtLeast(0.006f)
+            p.shader = roofGradient(a * 0.30f)
+            cv.drawPath(shape, p)
+            // tratto principale
+            p.strokeWidth = (h * 0.026f).coerceAtLeast(0.0036f)
+            p.shader = roofGradient(a)
             cv.drawPath(shape, p)
             cv.restore()
             p.shader = null
