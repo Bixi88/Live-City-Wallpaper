@@ -73,7 +73,7 @@ object Cars {
     private val K_HYPER = fit(4.947f, 1.000f)     // Supercar: Lamborghini Revuelto, 4.947 mm
     private val K_HATCH = fit(3.840f, 0.9503f)    // Utilitaria: Lancia Ypsilon (2017), 3.840 mm
     private val K_GT2 = fit(5.050f, 1.1358f)      // GT2: Suzuki Escudo Pikes Peak '98, 5.050 mm (ala compresa)
-    private val K_CAVALLINO = fit(4.358f, 1.0795f)  // Cavallino: Ferrari F40, 4.358 mm
+    private val K_CAVALLINO = fit(4.358f, 1.0f)       // Cavallino: Ferrari F40 (dalla foto, CavallinoPhoto), 4.358 mm
     private val K_YRALLY = fit(3.900f, 1.0f)      // Y Rally: Lancia Ypsilon (3.840 mm) con parafanghi allargati da rally, ~3.90 m
     private val K_BEAST = fit(3.810f, 1.0f)       // Beast: Lotus Exige S2 (dalla foto, BeastPhoto), 3.810 mm (S1 3.785 / S3 4.084)
 
@@ -125,7 +125,7 @@ object Cars {
             1 -> hyper(cv, p, path, u, K_HYPER, body, nt, lt, dist)
             2 -> hatch(cv, p, path, u, K_HATCH, body, nt, lt, dist)
             3 -> gt2(cv, p, path, u, K_GT2, nt, lt, dist) // sempre rossa: ignora il colore scelto
-            4 -> traced(cv, p, path, u, K_CAVALLINO, CavallinoArt, col, nt, lt, dist, 0.64f)
+            4 -> cavPhoto(cv, p, path, u, K_CAVALLINO, col, nt, lt, dist, 0.64f)
             5 -> tracedPhoto(cv, p, path, u, K_BEAST, col, nt, lt, dist, 0.59f)
             6 -> yRally(cv, p, path, u, K_YRALLY, col, nt, lt, dist, 0.60f)
             else -> suv(cv, p, path, u, K_SUV, body, nt, lt, dist) // fallback sicuro
@@ -900,6 +900,46 @@ object Cars {
         wheelBeast(cv, p, art.rearX * u, art.rearY * u, art.rearR * u, ra, nt)
         wheelBeast(cv, p, art.frontX * u, art.frontY * u, art.frontR * u, fa, nt)
         // fanale e faro dipinti nella foto: di notte si accendono con le luci
+        if (lt > 0.02f) {
+            fill(p, withA(0xFF4A70, 0.85f * lt))
+            rrect(cv, p, u, art.rx - 0.010f, art.ry - 0.018f, art.rx + 0.010f, art.ry + 0.018f, 0.005f)
+            fill(p, withA(lerpC(0xDCE4EE, 0xFFFFFF, lt), 0.80f * lt))
+            rrect(cv, p, u, art.fx - 0.028f, art.fy - 0.011f, art.fx + 0.026f, art.fy + 0.011f, 0.006f)
+        }
+        p.style = Paint.Style.FILL
+        bloom(cv, p, u, lt, art.fx, art.fy, art.rx, art.ry)
+    }
+
+    /**
+     * Cavallino dalla foto (CavallinoPhoto): come la Beast, foto ritagliata ricolorata e luci dei lampioni/fari;
+     * le ruote sono quelle di sempre (wheelCav, cerchio argento a 5 razze che gira).
+     */
+    private fun cavPhoto(
+        cv: Canvas, p: Paint, path: Path, roadU: Float, k: Float, color: Int, nt: Float, lt: Float, dist: Float, shadowW: Float
+    ) {
+        val art = CavallinoPhoto
+        val u = roadU * k
+        glow(cv, p, path, roadU, lt, art.fx * k, art.fy * k, art.rx * k, art.ry * k, dist, art.nose * k)
+        groundShadow(cv, p, u, shadowW)
+        val oldFilter = p.isFilterBitmap
+        p.style = Paint.Style.FILL
+        p.shader = null
+        p.xfermode = null
+        p.color = OPAQUE
+        p.isFilterBitmap = true
+        p.colorFilter = CavallinoPhoto.nightFilter(nt)
+        cv.save()
+        cv.scale(u, u)
+        cv.drawBitmap(art.body(color), null, art.bodyRect, p)
+        cv.restore()
+        p.colorFilter = null
+        p.isFilterBitmap = oldFilter
+        lampLight(cv, p, u, art.sil, k)
+        bodyLight(cv, p, u, lt, art.sil, art.fx, art.fy, art.rx, art.ry)
+        val ra = dist / (art.rearR * u)
+        val fa = dist / (art.frontR * u)
+        wheelCav(cv, p, art.rearX * u, art.rearY * u, art.rearR * u, ra, nt)
+        wheelCav(cv, p, art.frontX * u, art.frontY * u, art.frontR * u, fa, nt)
         if (lt > 0.02f) {
             fill(p, withA(0xFF4A70, 0.85f * lt))
             rrect(cv, p, u, art.rx - 0.010f, art.ry - 0.018f, art.rx + 0.010f, art.ry + 0.018f, 0.005f)
