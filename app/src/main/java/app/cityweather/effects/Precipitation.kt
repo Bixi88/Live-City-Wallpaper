@@ -50,12 +50,6 @@ internal fun SceneRenderer.drawPrecipitation(cv: Canvas, thunder: Boolean) {
     }
 }
 
-/** Fattore di raffica: il vento forte non è mai perfettamente costante. */
-private fun SceneRenderer.gustFactor(): Float {
-    val s = wind.strength
-    return 1f + s * (0.20f * sin(lastT * 0.9f) + 0.10f * sin(lastT * 2.7f + 1.3f))
-}
-
 private fun SceneRenderer.drawRainStyle(cv: Canvas, drizzle: Boolean, amountScale: Float = 1f) {
     val thunder = wx == Weather.THUNDERSTORM
     val baseCount = when {
@@ -70,13 +64,14 @@ private fun SceneRenderer.drawRainStyle(cv: Canvas, drizzle: Boolean, amountScal
         thunder -> 0.038f
         else -> 0.030f
     }
-    // Inclinazione: base storica della scena corretta dal vento reale.
+    // Inclinazione: base storica della scena corretta dal vento reale, COSTANTE nel tempo:
+    // niente raffiche simulate, altrimenti la direzione oscilla e la pioggia fa lo slalom.
     // Pioviggine e grandine sono più leggere/pesanti e reagiscono in modo diverso.
     val tanA = when {
         drizzle -> wind.precipTan(0.10f, 0.007f)
-        thunder -> wind.precipTan(0.34f, 0.014f * gustFactor())
+        thunder -> wind.precipTan(0.34f, 0.014f)
         wx == Weather.HAIL -> wind.precipTan(0.18f, 0.006f)
-        else -> wind.precipTan(0.28f, 0.011f * gustFactor())
+        else -> wind.precipTan(0.28f, 0.011f)
     }
     var k = 0
     for (i in 0 until n) {
