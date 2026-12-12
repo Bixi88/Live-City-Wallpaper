@@ -23,6 +23,10 @@ import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import app.cityweather.city.CityThemes
+import app.cityweather.weather.Weather
+import app.cityweather.weather.WeatherRepo
+import app.cityweather.weather.compassLabel
 
 class MainActivity : Activity() {
 
@@ -292,10 +296,19 @@ class MainActivity : Activity() {
     private fun refreshInfo() {
         val c = cfg
         info.text = if (c.live) {
-            "Live · ${if (c.hasLoc) c.locName else "nessuna posizione"}"
+            var s = "Live · ${if (c.hasLoc) c.locName else "nessuna posizione"}"
+            val liveData = WeatherRepo.data
+            if (liveData != null) {
+                s += " · ${Weather.NAMES[liveData.weather]}"
+                s += " · vento ${liveData.wind.speedKmh.toInt()} km/h da ${compassLabel(liveData.wind.directionDeg)}"
+            }
+            s
         } else {
             var s = "Manuale · ${fmtHour(c.hour)} · ${Weather.NAMES[c.weather]}"
-            if (c.weather == Weather.RAIN || c.weather == Weather.SNOW) s += " ${(c.intensity * 100).toInt()}%"
+            if (Weather.isPrecipitation(c.weather) || c.weather == Weather.FOG) {
+                s += " ${(c.intensity * 100).toInt()}%"
+            }
+            s += " · vento ${c.windSpeedKmh.toInt()} km/h da ${compassLabel(c.windDirectionDeg)}"
             s
         }
     }
@@ -454,7 +467,7 @@ class MainActivity : Activity() {
             put { putBoolean("live", v) }
             render()
         }
-        label(a, "Alba, tramonto e pioggia/neve arrivano da Open-Meteo per la tua posizione.")
+        label(a, "Alba, tramonto, meteo e vento reale arrivano da Open-Meteo per la tua posizione.")
         chips(a, listOf("Posizione (GPS)", "Scrivi il luogo"), c.locMode) { i ->
             put { putInt("locMode", i) }
             if (i == 0) requestGps()
@@ -482,7 +495,7 @@ class MainActivity : Activity() {
         label(a, if (c.hasLoc) "Posizione: ${c.locName}" else "Nessuna posizione impostata: uso l'ora del telefono.")
 
         val s = card("Cielo")
-        if (live) label(s, "Disattiva il meteo live per regolare ora e meteo a mano.")
+        if (live) label(s, "Disattiva il meteo live per regolare ora, meteo e vento a mano.")
         val timeLbl = label(s, "Ora del giorno: ${fmtHour(c.hour)}")
         slider(s, 1439, (c.hour * 60f).toInt(), !live) { v ->
             timeLbl.text = "Ora del giorno: ${fmtHour(v / 60f)}"
@@ -499,13 +512,30 @@ class MainActivity : Activity() {
             intLbl.text = "Intensità: $v%"
             put { putFloat("intensity", v / 100f); putInt("scene", -1) }
         }
+        val windLbl = label(
+            s,
+            "Vento: ${c.windSpeedKmh.toInt()} km/h da ${compassLabel(c.windDirectionDeg)}"
+        )
+        slider(s, 80, c.windSpeedKmh.toInt(), !live) { v ->
+            windLbl.text = "Vento: $v km/h da ${compassLabel(cfg.windDirectionDeg)}"
+            if (live) toast("Disattiva il meteo live per regolare a mano")
+            else put { putFloat("windSpeedKmh", v.toFloat()) }
+        }
+        val windDirLbl = label(s, "Direzione vento: da ${compassLabel(c.windDirectionDeg)} (${c.windDirectionDeg.toInt()}°)")
+        slider(s, 359, c.windDirectionDeg.toInt(), !live) { v ->
+            windDirLbl.text = "Direzione vento: da ${compassLabel(v.toFloat())} ($v°)"
+            windLbl.text = "Vento: ${cfg.windSpeedKmh.toInt()} km/h da ${compassLabel(v.toFloat())}"
+            if (live) toast("Disattiva il meteo live per regolare a mano")
+            else put { putFloat("windDirectionDeg", v.toFloat()) }
+        }
 
         val cityCard = card("Città")
-        chips(cityCard, CityThemes.NAMES.toList(), c.city) { i ->
-            put { putInt("cityId", i) }
+        val cityIndex = CityThemes.all.indexOfFirst { it.id == c.theme.id }.coerceAtLeast(0)
+        chips(cityCard, CityThemes.NAMES.toList(), cityIndex) { i ->
+            put { putInt("cityId", CityThemes.all[i].id) }
             render()
         }
-        label(cityCard, if (c.city == 1) "Lungomare, mare, molo, Castello di Arechi, Duomo e Luci d'Artista" else "Grattacieli, neon e ruota panoramica")
+        label(cityCard, c.theme.description)
 
         val sc = card("Scena")
         chips(sc, listOf("Personalizzata") + Scenes.NAMES.toList(), c.scene + 1) { i ->

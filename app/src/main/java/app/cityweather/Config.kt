@@ -2,14 +2,10 @@ package app.cityweather
 
 import android.content.Context
 import android.content.SharedPreferences
-
-object Weather {
-    const val CLEAR = 0
-    const val CLOUDY = 1
-    const val RAIN = 2
-    const val SNOW = 3
-    val NAMES = arrayOf("Sereno", "Nuvoloso", "Pioggia", "Neve")
-}
+import app.cityweather.city.CityTheme
+import app.cityweather.city.CityThemes
+import app.cityweather.weather.Weather
+import app.cityweather.weather.WindState
 
 data class Config(
     val live: Boolean,
@@ -32,9 +28,17 @@ data class Config(
     val touch: Boolean,
     val scene: Int,
     val ferris: Boolean,
-    val city: Int
+    val city: Int,
+    val windSpeedKmh: Float,   // vento manuale (in live arriva da Open-Meteo)
+    val windDirectionDeg: Float // direzione di provenienza: 0=N, 90=E, 180=S, 270=O
 ) {
     val locKey: String get() = String.format(java.util.Locale.US, "%.2f,%.2f", lat, lon)
+
+    /** Città scelta, già risolta nel suo tema. */
+    val theme: CityTheme get() = CityThemes.byId(city)
+
+    /** Vento impostato a mano, usato quando il meteo live è spento. */
+    val manualWind: WindState get() = WindState.manual(windSpeedKmh, windDirectionDeg)
 }
 
 object Prefs {
@@ -69,21 +73,23 @@ object Prefs {
             lat = p.getString("lat", null)?.toDoubleOrNull() ?: 0.0,
             lon = p.getString("lon", null)?.toDoubleOrNull() ?: 0.0,
             locName = p.getString("locName", "") ?: "",
-            hour = p.getFloat("hour", 15.25f),
-            weather = p.getInt("weather", Weather.CLEAR),
-            intensity = p.getFloat("intensity", 0.6f),
+            hour = p.getFloat("hour", 15.25f).coerceIn(0f, 23.99f),
+            weather = p.getInt("weather", Weather.CLEAR).coerceIn(0, Weather.NAMES.size - 1),
+            intensity = p.getFloat("intensity", 0.6f).coerceIn(0f, 1f),
             mood = p.getInt("mood", 0).coerceIn(0, 3),
             car = carId(p),
             carColor = carColorIdx(p),
             headlight = p.getInt("headlight", 50).coerceIn(0, 100),
             driving = p.getInt("driving", 0).coerceIn(0, 2),
-            position = p.getFloat("position", 0.05f),
-            fps = p.getInt("fps", 30),
+            position = p.getFloat("position", 0.05f).coerceIn(0f, 1f),
+            fps = if (p.getInt("fps", 30) >= 45) 60 else 30,
             quality = p.getInt("quality", 1).coerceIn(0, 2),
             touch = p.getBoolean("touch", true),
-            scene = p.getInt("scene", -1),
+            scene = p.getInt("scene", -1).coerceIn(-1, Scenes.NAMES.size - 1),
             ferris = p.getBoolean("ferris", true),
-            city = p.getInt("cityId", 0).coerceIn(0, CityThemes.NAMES.size - 1)
+            city = CityThemes.byId(p.getInt("cityId", 0)).id,
+            windSpeedKmh = p.getFloat("windSpeedKmh", 12f).coerceIn(0f, 100f),
+            windDirectionDeg = p.getFloat("windDirectionDeg", 270f).coerceIn(0f, 359f)
         )
     }
 }
@@ -99,6 +105,7 @@ object Scenes {
     private val MOOD = intArrayOf(2, 0, 0, 3, 1)
 
     fun apply(c: Context, i: Int) {
+        if (i !in NAMES.indices) return
         Prefs.sp(c).edit()
             .putBoolean("live", false)
             .putFloat("hour", HOUR[i])
@@ -110,7 +117,3 @@ object Scenes {
     }
 }
 
-/** Città mostrate nello sfondo. */
-object CityThemes {
-    val NAMES = arrayOf("Dubai", "Salerno")
-}

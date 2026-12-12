@@ -9,6 +9,7 @@ import android.os.Looper
 import android.service.wallpaper.WallpaperService
 import android.view.MotionEvent
 import android.view.SurfaceHolder
+import app.cityweather.weather.WeatherRepo
 
 class CityWallpaperService : WallpaperService() {
 

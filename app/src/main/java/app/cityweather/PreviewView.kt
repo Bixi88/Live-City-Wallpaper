@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Path
 import android.view.MotionEvent
 import android.view.View
+import app.cityweather.weather.WeatherRepo
 
 class PreviewView(ctx: Context) : View(ctx) {
     var cfg: Config = Prefs.load(ctx)
