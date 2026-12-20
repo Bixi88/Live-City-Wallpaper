@@ -7,6 +7,12 @@ Live wallpaper Android: skyline animata che segue ora e meteo reali di una citt�
 
 - **Dubai** — grattacieli, neon, ruota panoramica e ferrovia sopraelevata.
 - **Salerno** — lungomare, mare, molo, Castello di Arechi, Duomo e Luci d'Artista.
+- **Tokyo** — Fuji, skyline neon, Tokyo Tower, Skytree, Rainbow Bridge,
+  vicoli con lanterne e distributori, treno sopraelevato, taxi e bus,
+  Senso-ji e porto con vulcano e galeone. Di sera le insegne si accendono,
+  le scie di luce attraversano la strada e, con l'asfalto bagnato, i neon
+  si riflettono in verticale. In stagione compaiono sakura, hanabi estivi,
+  lanterne di Capodanno, illuminazioni invernali e foglie rosse autunnali.
 
 ## Meteo
 
@@ -44,9 +50,8 @@ resto è diviso in moduli con responsabilità precise:
 - `app/cityweather/SceneRenderer.kt` — cielo, strada, lampioni, auto,
   pozzanghere ed eventi stagionali.
 - `app/cityweather/city/` — temi città (`CityTheme`, registro `CityThemes`)
-  e disegno specifico di Dubai (`DubaiScene`) e Salerno (`SalernoScene`).
-  Per una terza città: nuovo `CityTheme`, registrazione in `CityThemes.all`
-  e una funzione di disegno in un proprio file.
+  e disegno specifico di Dubai (`DubaiScene`), Salerno (`SalernoScene`) e
+  Tokyo (`TokyoScene`, con il calendario stagionale in `TokyoEvents`).
 - `app/cityweather/weather/` — condizioni meteo, vento, traduzione dei
   codici WMO (`WeatherMapping`) e scaricamento da Open-Meteo (`WeatherRepo`).
 - `app/cityweather/effects/` — precipitazioni e nebbia, fase e disegno della

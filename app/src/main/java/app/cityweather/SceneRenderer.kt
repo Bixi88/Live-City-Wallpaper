@@ -18,9 +18,13 @@ import app.cityweather.Gfx.withA
 import app.cityweather.city.CityTheme
 import app.cityweather.city.DubaiTheme
 import app.cityweather.city.SalernoTheme
+import app.cityweather.city.TokyoTheme
 import app.cityweather.city.drawDubai
 import app.cityweather.city.drawPaving
 import app.cityweather.city.drawSalerno
+import app.cityweather.city.TokyoEvents
+import app.cityweather.city.drawTokyo
+import app.cityweather.city.drawTokyoForeground
 import app.cityweather.city.drawSeawall
 import app.cityweather.city.luceGarland
 import app.cityweather.city.luciA
@@ -101,7 +105,11 @@ class SceneRenderer {
         val thunder: Boolean,
         val wind: WindState,
         val moonPhase: Float,
-        val seasonal: SeasonalState
+        val seasonal: SeasonalState,
+        val month: Int,
+        val day: Int,
+        val dayOfWeek: Int,
+        val hourOfDay: Float
     )
 
     internal class Bld(val x: Float, val w: Float, val h: Float, val tier: Int)
@@ -169,6 +177,10 @@ class SceneRenderer {
     internal var wind: WindState = WindState.CALM
     internal var moonPhase = 0.5f
     internal var seasonal: SeasonalState = SeasonalState()
+    internal var calMonth = 1
+    internal var calDay = 1
+    internal var calDayOfWeek = 1
+    internal var hourOfDay = 12f
     internal var wetness = 0f          // asfalto bagnato 0..1, con memoria
     internal var cloudPos = 0f         // deriva accumulata delle nuvole (vento)
     internal var fogPos = 0f           // deriva accumulata dei banchi di nebbia
@@ -248,20 +260,30 @@ class SceneRenderer {
                 return Rs(
                     WeatherRepo.solarHour(hr, d.sunrise, d.sunset),
                     d.weather, d.intensity, d.thunder, d.wind, phase,
-                    seasonalFor(cal, hr, manualHour = null)
+                    seasonalFor(cal, hr, manualHour = null),
+                    cal.get(java.util.Calendar.MONTH) + 1,
+                    cal.get(java.util.Calendar.DAY_OF_MONTH),
+                    cal.get(java.util.Calendar.DAY_OF_WEEK),
+                    hr
                 )
             }
             val cal = java.util.Calendar.getInstance()
             val hr = cal.get(java.util.Calendar.HOUR_OF_DAY) +
                 cal.get(java.util.Calendar.MINUTE) / 60f
             return Rs(hr, cfg.weather, cfg.intensity, false, cfg.manualWind, phase,
-                seasonalFor(cal, hr, manualHour = null))
+                seasonalFor(cal, hr, manualHour = null),
+                cal.get(java.util.Calendar.MONTH) + 1,
+                cal.get(java.util.Calendar.DAY_OF_MONTH),
+                cal.get(java.util.Calendar.DAY_OF_WEEK), hr)
         }
         val cal = java.util.Calendar.getInstance()
         val realHour = cal.get(java.util.Calendar.HOUR_OF_DAY) +
             cal.get(java.util.Calendar.MINUTE) / 60f
         return Rs(cfg.hour, cfg.weather, cfg.intensity, false, cfg.manualWind, phase,
-            seasonalFor(cal, realHour, manualHour = cfg.hour))
+            seasonalFor(cal, realHour, manualHour = cfg.hour),
+            cal.get(java.util.Calendar.MONTH) + 1,
+            cal.get(java.util.Calendar.DAY_OF_MONTH),
+            cal.get(java.util.Calendar.DAY_OF_WEEK), cfg.hour)
     }
 
     /**
@@ -296,6 +318,10 @@ class SceneRenderer {
         wind = r.wind
         moonPhase = r.moonPhase
         seasonal = r.seasonal
+        calMonth = r.month
+        calDay = r.day
+        calDayOfWeek = r.dayOfWeek
+        hourOfDay = r.hourOfDay
         mood = cfg.mood.coerceIn(0, 3)
         q = when (cfg.quality) { 0 -> 1f; 1 -> 0.7f; else -> 0.4f }
 
@@ -368,12 +394,14 @@ class SceneRenderer {
         drawHeli(cv)
         when (theme) {
             SalernoTheme -> drawSalerno(cv, cfg)
+            TokyoTheme -> drawTokyo(cv, cfg)
             else -> drawDubai(cv, cfg)
         }
         drawFog(cv, foreground = false)
         drawRoad(cv)
         if (theme.hasSea) drawSeawall(cv)
         drawWetRoad(cv)
+        if (theme == TokyoTheme) drawTokyoForeground(cv, cfg)
         drawRoadReflections(cv)
         drawLamps(cv)
         drawCar(cv, cfg)
@@ -864,6 +892,17 @@ class SceneRenderer {
      */
     private fun drawSeasonalOverlay(cv: Canvas, dt: Float) {
         val state = seasonal
+        // Hanabi estivi: solo Tokyo, riusano le esplosioni già esistenti.
+        if (theme == TokyoTheme &&
+            TokyoEvents.resolve(calMonth, calDay, calDayOfWeek, hourOfDay).hanabi &&
+            night > 0.25f && cover < 0.92f
+        ) {
+            seasonalFireworkTimer -= dt
+            if (seasonalFireworkTimer <= 0f) {
+                seasonalBurst()
+                seasonalFireworkTimer = 0.9f * (0.65f + burstRandom.nextFloat() * 0.7f)
+            }
+        }
         if (state.event == SeasonalEvent.NONE) return
 
         if (state.hasAutomaticFireworks && night > 0.25f && cover < 0.92f) {

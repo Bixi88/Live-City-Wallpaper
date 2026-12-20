@@ -4,6 +4,7 @@ import app.cityweather.effects.Astronomy
 import app.cityweather.effects.SeasonalEvent
 import app.cityweather.effects.SeasonalEvents
 import app.cityweather.effects.WetRoadState
+import app.cityweather.city.TokyoEvents
 import app.cityweather.weather.Weather
 import app.cityweather.weather.WeatherMapping
 import app.cityweather.weather.WindState
@@ -77,6 +78,31 @@ class WeatherAndEffectsTest {
             SeasonalEvents.resolve(12, 24, 20f).event
         )
         assertTrue(SeasonalEvents.resolve(8, 12, 23f).meteorMultiplier > 1f)
+    }
+
+    @Test
+    fun tokyoSeasonalEventsFollowTheirCalendar() {
+        // Sakura: fine marzo / inizio aprile.
+        assertTrue(TokyoEvents.resolve(3, 25, 4, 12f).sakura)
+        assertTrue(TokyoEvents.resolve(4, 10, 6, 12f).sakura)
+        assertEquals(false, TokyoEvents.resolve(4, 11, 7, 12f).sakura)
+
+        // Hanabi: solo sabato sera tra fine luglio e primo sabato di agosto.
+        assertTrue(TokyoEvents.resolve(7, 25, 7, 20f).hanabi)
+        assertTrue(TokyoEvents.resolve(8, 1, 7, 20f).hanabi)
+        assertEquals(false, TokyoEvents.resolve(8, 1, 6, 20f).hanabi)
+        assertEquals(false, TokyoEvents.resolve(8, 8, 7, 20f).hanabi)
+        assertEquals(false, TokyoEvents.resolve(7, 25, 7, 18f).hanabi)
+
+        // Hatsumode e illuminazioni invernali.
+        assertTrue(TokyoEvents.resolve(12, 31, 5, 23f).hatsumode)
+        assertTrue(TokyoEvents.resolve(1, 2, 7, 10f).hatsumode)
+        assertTrue(TokyoEvents.resolve(11, 25, 4, 18f).illumination)
+        assertTrue(TokyoEvents.resolve(12, 25, 6, 18f).illumination)
+        assertEquals(false, TokyoEvents.resolve(12, 26, 7, 18f).illumination)
+
+        // Foglie rosse in novembre.
+        assertTrue(TokyoEvents.resolve(11, 15, 1, 12f).autumnLeaves)
     }
 
     @Test

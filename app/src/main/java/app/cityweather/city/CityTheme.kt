@@ -43,6 +43,17 @@ object DubaiTheme : CityTheme {
     override val hasArtistLights = false
 }
 
+object TokyoTheme : CityTheme {
+    override val id = 2
+    override val displayName = "Tokyo"
+    override val description = "Neon, Fuji, Tokyo Tower e vicoli luminosi"
+    override val hasSea = false
+    override val hasRail = true
+    override val usesPaving = false
+    override val lampArmFactor = 0.03f
+    override val hasArtistLights = false
+}
+
 object SalernoTheme : CityTheme {
     override val id = 1
     override val displayName = "Salerno"
@@ -56,7 +67,7 @@ object SalernoTheme : CityTheme {
 
 /** Registro delle città disponibili, nell'ordine mostrato nelle impostazioni. */
 object CityThemes {
-    val all: List<CityTheme> = listOf(DubaiTheme, SalernoTheme)
+    val all: List<CityTheme> = listOf(DubaiTheme, SalernoTheme, TokyoTheme)
 
     val NAMES: Array<String>
         get() = all.map { it.displayName }.toTypedArray()
