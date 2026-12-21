@@ -5,7 +5,6 @@ import app.cityweather.effects.SeasonalEvent
 import app.cityweather.effects.SeasonalEvents
 import app.cityweather.effects.WetRoadState
 import app.cityweather.city.TokyoEvents
-import app.cityweather.city.TokyoPhases
 import app.cityweather.weather.Weather
 import app.cityweather.weather.WeatherMapping
 import app.cityweather.weather.WindState
@@ -106,42 +105,6 @@ class WeatherAndEffectsTest {
         assertTrue(TokyoEvents.resolve(11, 15, 1, 12f).autumnLeaves)
     }
 
-
-    @Test
-    fun tokyoAlternatesCityAndBay() {
-        val city = TokyoPhases.resolve(4f)
-        assertEquals(TokyoPhases.Zone.CITY, city.zone)
-        assertEquals(1f, city.cityVisibilityAt(0.5f), 0.001f)
-        assertEquals(0f, city.bayVisibilityAt(0.5f), 0.001f)
-
-        // A metà transizione la baia occupa la destra e la città la sinistra.
-        val enteringBay = TokyoPhases.resolve(10f)
-        assertEquals(TokyoPhases.Zone.TO_BAY, enteringBay.zone)
-        assertEquals(0.5f, enteringBay.bayLeft, 0.001f)
-        assertTrue(enteringBay.cityVisibilityAt(0.10f) > 0.95f)
-        assertEquals(0f, enteringBay.cityVisibilityAt(0.90f), 0.001f)
-        assertTrue(enteringBay.bayVisibilityAt(0.90f) > 0.95f)
-
-        val bay = TokyoPhases.resolve(12.5f)
-        assertEquals(TokyoPhases.Zone.BAY, bay.zone)
-        assertEquals(0f, bay.cityVisibilityAt(0.5f), 0.001f)
-        assertEquals(1f, bay.bayVisibilityAt(0.5f), 0.001f)
-
-        // Poi la città rientra da destra mentre l'isola esce a sinistra.
-        val returningCity = TokyoPhases.resolve(15f)
-        assertEquals(TokyoPhases.Zone.TO_CITY, returningCity.zone)
-        assertEquals(0.5f, returningCity.bayRight, 0.001f)
-        assertTrue(returningCity.cityVisibilityAt(0.90f) > 0.95f)
-        assertEquals(0f, returningCity.cityVisibilityAt(0.10f), 0.001f)
-        assertTrue(TokyoPhases.islandCenterX(enteringBay) > TokyoPhases.islandCenterX(bay))
-        assertTrue(TokyoPhases.islandCenterX(bay) > TokyoPhases.islandCenterX(returningCity))
-
-        // Il giro è periodico e senza salti di zona al confine.
-        assertEquals(
-            TokyoPhases.resolve(0.25f).zone,
-            TokyoPhases.resolve(16.25f).zone
-        )
-    }
 
     @Test
     fun roadStaysWetAfterRainAndDriesGradually() {

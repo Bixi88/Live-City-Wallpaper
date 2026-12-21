@@ -8,13 +8,15 @@ Live wallpaper Android: skyline animata che segue ora e meteo reali di una citt�
 - **Dubai** — grattacieli, neon, ruota panoramica e ferrovia sopraelevata.
 - **Salerno** — lungomare, mare, molo, Castello di Arechi, Duomo e Luci d'Artista.
 - **Tokyo** — Fuji, skyline neon, Tokyo Tower, Skytree, vicoli con
-  lanterne e distributori, treno sopraelevato e Senso-ji. Il giro alterna
-  città e baia: i grattacieli finiscono, si apre l'acqua con Rainbow Bridge,
-  isola, vulcano, galeone, castello e faro illuminati, poi la città rientra.
-  Sulla strada resta solo l'auto scelta, senza taxi o bus. Di sera le
-  insegne neon si accendono e, con l'asfalto bagnato, si riflettono in
-  verticale. In stagione compaiono sakura, hanabi estivi, lanterne di
-  Capodanno, illuminazioni invernali e foglie rosse autunnali.
+  lanterne e distributori, treno sopraelevato e Senso-ji. Il giro è lungo
+  44 larghezze di schermo, in coordinate del mondo come Salerno: Shinjuku,
+  Akihabara, quartiere vecchio, costa con magazzini e gru, mare aperto con
+  Rainbow Bridge, isola, vulcano, galeone, castello e faro illuminati,
+  costa di rientro e di nuovo città. Nel mare non c'è nessun grattacielo,
+  in nessun livello. Sulla strada resta solo l'auto scelta, senza taxi o
+  bus. Di sera le insegne neon si accendono e, con l'asfalto bagnato, si
+  riflettono in verticale. In stagione compaiono sakura, hanabi estivi,
+  lanterne di Capodanno, illuminazioni invernali e foglie rosse autunnali.
 
 ## Meteo
 
@@ -53,8 +55,8 @@ resto è diviso in moduli con responsabilità precise:
   pozzanghere ed eventi stagionali.
 - `app/cityweather/city/` — temi città (`CityTheme`, registro `CityThemes`)
   e disegno specifico di Dubai (`DubaiScene`), Salerno (`SalernoScene`) e
-  Tokyo (`TokyoScene`, con calendario stagionale in `TokyoEvents` e fasi
-  città/baia in `TokyoPhases`).
+  Tokyo (`TokyoScene`, con calendario stagionale in `TokyoEvents` e giro
+  città/mare in coordinate del mondo in `TokyoPhases`).
 - `app/cityweather/weather/` — condizioni meteo, vento, traduzione dei
   codici WMO (`WeatherMapping`) e scaricamento da Open-Meteo (`WeatherRepo`).
 - `app/cityweather/effects/` — precipitazioni e nebbia, fase e disegno della

@@ -13,7 +13,6 @@ import app.cityweather.Gfx.op
 import app.cityweather.Gfx.shade
 import app.cityweather.Gfx.withA
 import app.cityweather.SceneRenderer
-import app.cityweather.SceneRenderer.Companion.TILE
 import app.cityweather.weather.Weather
 import kotlin.math.abs
 import kotlin.math.max
@@ -22,13 +21,15 @@ import kotlin.math.sin
 
 /**
  * Scena di Tokyo: Fuji, skyline neon a tre livelli, vicoli con lanterne,
- * ferrovia sopraelevata e Senso-ji. Il giro alterna città e baia: i
- * grattacieli finiscono, si apre l'acqua con isola, vulcano e galeone,
- * poi la città rientra, come nelle fasi di Salerno.
+ * ferrovia sopraelevata e Senso-ji.
  *
- * Tutto è disegnato con Canvas e forme vettoriali, nello stesso schema di
- * Dubai e Salerno: una corsia in primo piano e livelli che scorrono con
- * parallasse diverse dietro l'auto scelta dall'utente.
+ * Il giro è in coordinate del mondo, come Salerno (vedi [TokyoPhases]):
+ * Shinjuku, Akihabara, quartiere vecchio, costa con edifici che scendono,
+ * mare aperto con isola, costa di rientro e di nuovo città. Gli edifici
+ * esistono solo dove sono stati generati e non cambiano mai forma, altezza
+ * o opacità in base alla posizione sullo schermo; nel mare non ce n'è
+ * nessuno, in nessun livello. Sulla strada resta solo l'auto dell'utente:
+ * niente taxi, bus o scie stradali.
  */
 
 private val TOKYO_SIGN_COLORS = intArrayOf(
@@ -54,33 +55,33 @@ private val TOKYO_TRAFFIC_COLORS = intArrayOf(0xFF3B30, 0xFFC857, 0x2ECC71)
 private val TOKYO_BILLBOARDS = arrayOf(
     "東京 夜市", "ラーメン", "居酒屋", "営業中", "カラオケ", "ゲーム", "さくら", "割引"
 )
+private val TOKYO_VENDING_COLORS = intArrayOf(0xD9362B, 0x1450A0, 0x0E8A7B, 0xF2EEE4)
+
+// Stato del passaggio del treno: parte solo in piena città, così finisce
+// sempre prima della costa. Nessuna allocazione nel disegno.
+private var tokyoTrainStartT = -100f
+private var tokyoTrainNextT = 6f
 
 private fun SceneRenderer.tokyoState(): TokyoSeasonalState =
     TokyoEvents.resolve(calMonth, calDay, calDayOfWeek, hourOfDay)
 
-/** Fase corrente del giro città/baia; l'offset fa partire la scena in piena città. */
-private fun SceneRenderer.tokyoPhase(): TokyoPhases.State =
-    TokyoPhases.resolve(scroll / W + 4f)
+/** Larghezze di strada percorse nel giro, offset iniziale incluso. */
+private fun SceneRenderer.tokyoWorldWidths(): Float = scroll / W + TokyoPhases.START_WIDTHS
 
-/** Ritaglia il disegno alla sola parte di schermo occupata dalla baia. */
-private fun SceneRenderer.tokyoClipBay(cv: Canvas, phase: TokyoPhases.State): Boolean {
-    if (phase.zone == TokyoPhases.Zone.CITY) return false
-    cv.save()
-    cv.clipRect(phase.bayLeft * W, 0f, phase.bayRight * W, H)
-    return true
-}
+/** Frazione del giro in cui si trova ora la strada. */
+private fun SceneRenderer.tokyoRoadPh(): Float =
+    TokyoPhases.phaseAtRoadWidths(scroll / W)
 
-/** Ritaglia il disegno alla parte urbana (complemento della baia). */
-private fun SceneRenderer.tokyoClipCity(cv: Canvas, phase: TokyoPhases.State): Boolean {
-    if (phase.zone == TokyoPhases.Zone.BAY) return false
-    cv.save()
-    when (phase.zone) {
-        TokyoPhases.Zone.CITY -> cv.clipRect(0f, 0f, W, H)
-        TokyoPhases.Zone.TO_BAY -> cv.clipRect(0f, 0f, phase.bayLeft * W, H)
-        TokyoPhases.Zone.TO_CITY -> cv.clipRect(phase.bayRight * W, 0f, W, H)
-        TokyoPhases.Zone.BAY -> Unit
-    }
-    return true
+/**
+ * Posizione sullo schermo del centro di un oggetto ancorato al mondo alla
+ * frazione di giro [centerPh], con fattore di parallasse [f]. Il giro del
+ * livello è lungo `TOKYO_LOOP × f` larghezze, come a Salerno: l'oggetto
+ * entra ed esce intero, senza ritagli.
+ */
+private fun SceneRenderer.tokyoScreenX(centerPh: Float, f: Float): Float {
+    val loop = TokyoPhases.TOKYO_LOOP * f
+    val margin = 1.3f
+    return (fmod((centerPh * TokyoPhases.TOKYO_LOOP - tokyoWorldWidths()) * f + margin, loop) - margin) * W
 }
 
 private fun SceneRenderer.tokyoRect(cv: Canvas, x: Float, y: Float, w: Float, h: Float, col: Int, alpha: Float = 1f) {
@@ -140,41 +141,44 @@ private fun SceneRenderer.tokyoFlicker(seed: Int): Float {
 /** Disegna l'intera scena di Tokyo dietro la strada. */
 internal fun SceneRenderer.drawTokyo(cv: Canvas, cfg: Config) {
     val state = tokyoState()
-    val phase = tokyoPhase()
     p.shader = null
     p.xfermode = null
     p.style = Paint.Style.FILL
 
-    // Baia per prima, ritagliata al suo intervallo: niente pannello sopra
-    // lo skyline e niente grattacieli dietro l'isola.
-    if (tokyoClipBay(cv, phase)) {
-        tokyoDrawBay(cv, phase)
-        cv.restore()
-    }
-
-    tokyoDrawFuji(cv, phase)
-    tokyoDrawLayer(cv, cfg, far, scroll * 0.025f, layerCol(0x8E9BB8, 0x2B3468, 0.30f), 0, 300, phase)
-    tokyoDrawTokyoTower(cv, phase)
-    tokyoDrawSkytree(cv, phase)
+    tokyoDrawFuji(cv)
+    // Mare sempre dietro i livelli, a schermo intero e senza ritagli:
+    // si vede solo dove nel mondo non ci sono edifici.
+    tokyoDrawSea(cv)
+    tokyoDrawLayer(cv, cfg, 0, layerCol(0x8E9BB8, 0x2B3468, 0.30f))
+    // Rainbow Bridge lontano nella zona mare, parallasse del livello far.
+    tokyoDrawRainbowBridge(
+        cv,
+        tokyoScreenX(TokyoPhases.ISLAND_PH, TokyoPhases.FAR_F),
+        baseY - H * 0.117f
+    )
+    tokyoDrawTokyoTower(cv)
+    tokyoDrawSkytree(cv)
     drawHaze(cv)
-    tokyoDrawLayer(cv, cfg, mid, scroll * 0.085f, layerCol(0x69739B, 0x252C5C, 0.18f), 1, 400, phase)
-    tokyoDrawSensoji(cv, state, phase)
-    tokyoDrawLayer(cv, cfg, near, scroll * 0.19f, layerCol(0x4B527A, 0x1D2450, 0.08f), 2, 500, phase)
+    tokyoDrawLayer(cv, cfg, 1, layerCol(0x69739B, 0x252C5C, 0.18f))
+    tokyoDrawSensoji(cv, state)
+    tokyoDrawLayer(cv, cfg, 2, layerCol(0x4B527A, 0x1D2450, 0.08f))
+    // Isola oggetto del mondo, intera e senza ritaglio, al centro del mare.
+    tokyoDrawIsland(
+        cv,
+        tokyoScreenX(TokyoPhases.ISLAND_PH, TokyoPhases.NEAR_F),
+        baseY - H * 0.175f,
+        baseY + H * 0.012f
+    )
 
-    // Ferrovia e treno esistono solo nel tratto urbano.
-    if (tokyoClipCity(cv, phase)) {
-        tokyoDrawRail(cv)
-        tokyoDrawTrain(cv)
-        cv.restore()
-    }
-    tokyoDrawStreetFurniture(cv, cfg, state, phase)
-    if (tokyoClipBay(cv, phase)) {
-        tokyoDrawWaterfront(cv, phase)
-        cv.restore()
-    }
-    if (state.sakura && phase.cityAmount > 0.05f) tokyoDrawSakuraBranches(cv, phase)
+    // Ferrovia e treno solo in città: finiscono alla costa e ricominciano
+    // al rientro, decisi in coordinate del mondo.
+    tokyoDrawRail(cv)
+    tokyoDrawTrain(cv)
+    tokyoDrawStreetFurniture(cv, cfg, state)
+    tokyoDrawWaterfront(cv)
+    if (state.sakura) tokyoDrawSakuraBranches(cv)
     if (state.sakura || state.autumnLeaves) {
-        tokyoDrawFallingLeaves(cv, cfg, sakura = state.sakura, foreground = false, phase = phase)
+        tokyoDrawFallingLeaves(cv, cfg, sakura = state.sakura, foreground = false)
     }
 
     p.shader = null
@@ -185,15 +189,15 @@ internal fun SceneRenderer.drawTokyo(cv: Canvas, cfg: Config) {
 
 /**
  * Elementi di Tokyo sopra l'asfalto ma dietro l'auto principale:
- * strisce, tenji e riflessi neon. Nessun altro veicolo stradale.
+ * strisce, tenji e riflessi neon, solo nel tratto urbano.
+ * Nessun altro veicolo stradale.
  */
 internal fun SceneRenderer.drawTokyoForeground(cv: Canvas, cfg: Config) {
     val state = tokyoState()
-    val phase = tokyoPhase()
-    tokyoDrawCrosswalkAndTenji(cv, phase)
-    tokyoDrawNeonReflections(cv, cfg, phase)
+    tokyoDrawCrosswalkAndTenji(cv)
+    tokyoDrawNeonReflections(cv, cfg)
     if (state.sakura || state.autumnLeaves) {
-        tokyoDrawFallingLeaves(cv, cfg, sakura = state.sakura, foreground = true, phase = phase)
+        tokyoDrawFallingLeaves(cv, cfg, sakura = state.sakura, foreground = true)
     }
     p.shader = null
     p.xfermode = null
@@ -201,10 +205,10 @@ internal fun SceneRenderer.drawTokyoForeground(cv: Canvas, cfg: Config) {
     p.textAlign = Paint.Align.LEFT
 }
 
-private fun SceneRenderer.tokyoDrawFuji(cv: Canvas, phase: TokyoPhases.State) {
-    // Il Fuji appartiene al tratto urbano: nella baia lascia spazio aperto
-    // a cielo e acqua, senza incombere dietro l'isola.
-    var visibility = (1f - cover * 1.45f).coerceIn(0f, 1f) * phase.cityAmount
+private fun SceneRenderer.tokyoDrawFuji(cv: Canvas) {
+    // Il Fuji ha parallasse quasi nulla e resta visibile anche sopra il
+    // mare, lontano sull'orizzonte.
+    var visibility = (1f - cover * 1.45f).coerceIn(0f, 1f)
     if (wx == Weather.FOG || wx == Weather.RAIN || wx == Weather.THUNDERSTORM || wx == Weather.HAIL) {
         visibility *= 0.18f
     } else if (wx == Weather.DRIZZLE || wx == Weather.SNOW) {
@@ -261,63 +265,55 @@ private fun SceneRenderer.tokyoDrawFuji(cv: Canvas, phase: TokyoPhases.State) {
     cv.drawPath(path, p)
 }
 
+/**
+ * Disegna un livello di edifici generati nel mondo (vedi [TokyoPhases]).
+ * Ogni edificio ha posizione, larghezza e altezza fisse: qui si calcola
+ * solo dove cade sullo schermo con la parallasse del livello.
+ */
 private fun SceneRenderer.tokyoDrawLayer(
     cv: Canvas,
     cfg: Config,
-    list: ArrayList<SceneRenderer.Bld>,
-    off: Float,
-    col: Int,
     level: Int,
-    idBase: Int,
-    phase: TokyoPhases.State
+    col: Int
 ) {
-    val tile = W * TILE
+    val f = TokyoPhases.factorFor(level)
+    val list = TokyoPhases.buildingsFor(level)
     val bottom = baseY + H * 0.02f
     val darkSide = shade(col, 0.78f)
     val roofCol = shade(col, 1.12f)
     val windowAlpha = (0.10f + 0.88f * night + 0.18f * cover).coerceAtMost(1f)
     val dayWindowAlpha = (1f - night * 1.5f).coerceIn(0f, 1f) * 0.42f
 
-    for (i in 0 until list.size) {
+    for (i in list.indices) {
         val b = list[i]
-        val bw = b.w * W * if (level == 2) 1.08f else 1f
-        val px = fmod(b.x * W - off, tile) - W * 0.15f
+        val bw = b.width * W
+        val px = tokyoScreenX(b.centerPh, f) - bw * 0.5f
         if (px > W || px + bw < 0f) continue
-        // Verso la baia gli edifici si diradano e si abbassano, poi finiscono:
-        // la linea di costa non è un taglio verticale netto.
-        val visibility = phase.cityVisibilityAt((px + bw * 0.5f) / W)
-        if (visibility <= 0.03f) continue
-        val alpha = 0.30f + 0.70f * visibility
-        val heightScale = when (level) {
-            0 -> 1.18f
-            1 -> 1.08f
-            else -> 0.92f
-        } * (0.32f + 0.68f * visibility)
-        val bh = b.h * H * heightScale
+        val bh = b.height * H
         val y0 = baseY - bh
-        val seed = hash(idBase + i, level, 17)
+        val seed = b.seed
 
-        // Corpo dell'edificio e lato in ombra.
-        tokyoRect(cv, px, y0, bw, bottom - y0, col, alpha)
-        tokyoRect(cv, px + bw * 0.76f, y0, bw * 0.24f, bottom - y0, darkSide, alpha)
-        tokyoRect(cv, px, y0, bw, max(1.5f, 2f * dens), roofCol, 0.75f * alpha)
+        // Corpo dell'edificio e lato in ombra: opacità piena, sempre.
+        tokyoRect(cv, px, y0, bw, bottom - y0, col)
+        tokyoRect(cv, px + bw * 0.76f, y0, bw * 0.24f, bottom - y0, darkSide)
+        tokyoRect(cv, px, y0, bw, max(1.5f, 2f * dens), roofCol, 0.75f)
 
-        // Tetti, antenne, serbatoi e unità esterne.
+        // Tetti, antenne, serbatoi; in costa magazzini e gru del porto.
         when (b.tier) {
             0 -> {
-                tokyoRect(cv, px + bw * 0.14f, y0 - H * 0.010f, bw * 0.72f, H * 0.010f, col, alpha)
+                tokyoRect(cv, px + bw * 0.14f, y0 - H * 0.010f, bw * 0.72f, H * 0.010f, col)
                 if (seed % 3 == 0) {
-                    tokyoLine(cv, px + bw * 0.5f, y0 - H * 0.010f, px + bw * 0.5f, y0 - H * 0.045f, col, 0.9f * alpha, 2f)
+                    tokyoLine(cv, px + bw * 0.5f, y0 - H * 0.010f, px + bw * 0.5f, y0 - H * 0.045f, col, 0.9f, 2f)
                     if (night > 0.2f) {
                         val blink = if ((lastT * 1.1f + i).toInt() % 2 == 0) 1f else 0.25f
-                        p.color = withA(0xFF3B30, night * blink * alpha)
+                        p.color = withA(0xFF3B30, night * blink)
                         cv.drawCircle(px + bw * 0.5f, y0 - H * 0.046f, 2.2f * dens, p)
                     }
                 }
             }
             1 -> {
-                tokyoRect(cv, px + bw * 0.20f, y0 - H * 0.018f, bw * 0.42f, H * 0.018f, shade(col, 0.92f), alpha)
-                tokyoRect(cv, px + bw * 0.66f, y0 - H * 0.012f, bw * 0.20f, H * 0.012f, shade(col, 0.86f), alpha)
+                tokyoRect(cv, px + bw * 0.20f, y0 - H * 0.018f, bw * 0.42f, H * 0.018f, shade(col, 0.92f))
+                tokyoRect(cv, px + bw * 0.66f, y0 - H * 0.012f, bw * 0.20f, H * 0.012f, shade(col, 0.86f))
             }
             2 -> {
                 path.reset()
@@ -325,63 +321,103 @@ private fun SceneRenderer.tokyoDrawLayer(
                 path.lineTo(px + bw * 0.5f, y0 - H * 0.026f)
                 path.lineTo(px + bw, y0)
                 path.close()
-                p.color = withA(shade(col, 0.90f), alpha)
+                p.color = op(shade(col, 0.90f))
                 cv.drawPath(path, p)
             }
+            3 -> {
+                tokyoRect(cv, px + bw * 0.34f, y0 - H * 0.030f, bw * 0.32f, H * 0.030f, col)
+                tokyoLine(cv, px + bw * 0.5f, y0 - H * 0.030f, px + bw * 0.5f, y0 - H * 0.052f, col, 0.85f, 1.6f)
+            }
+            4 -> {
+                // Magazzino portuale: tetto a shed e portone grande.
+                path.reset()
+                path.moveTo(px, y0)
+                path.lineTo(px + bw * 0.55f, y0 - H * 0.020f)
+                path.lineTo(px + bw, y0)
+                path.close()
+                p.color = op(shade(col, 0.88f))
+                cv.drawPath(path, p)
+                tokyoRect(
+                    cv, px + bw * 0.30f, bottom - bh * 0.55f, bw * 0.40f, bh * 0.55f,
+                    shade(col, 0.62f), 0.95f
+                )
+                tokyoRect(
+                    cv, px + bw * 0.30f, bottom - bh * 0.55f, bw * 0.40f, max(1f, 2f * dens),
+                    0xFFD890, 0.25f + 0.65f * lightsOn
+                )
+            }
             else -> {
-                tokyoRect(cv, px + bw * 0.34f, y0 - H * 0.030f, bw * 0.32f, H * 0.030f, col, alpha)
-                tokyoLine(cv, px + bw * 0.5f, y0 - H * 0.030f, px + bw * 0.5f, y0 - H * 0.052f, col, 0.85f * alpha, 1.6f)
+                // Gru del porto: montante, braccio e cavo con carico.
+                val mastX = px + bw * 0.30f
+                val topY = y0 - H * 0.085f
+                val craneCol = lerpC(0x8A4A3A, 0x5E3A44, night)
+                tokyoLine(cv, mastX, bottom, mastX, topY, craneCol, 0.97f, 4f)
+                tokyoLine(cv, mastX, topY, px + bw * 0.95f, topY + H * 0.012f, craneCol, 0.97f, 3.4f)
+                tokyoLine(cv, mastX, topY, px + bw * 0.05f, topY + H * 0.020f, craneCol, 0.90f, 2.6f)
+                tokyoLine(cv, mastX, topY + H * 0.030f, px + bw * 0.80f, topY + H * 0.010f, craneCol, 0.70f, 1.6f)
+                val hookX = px + bw * 0.78f
+                tokyoLine(cv, hookX, topY + H * 0.010f, hookX, y0 - H * 0.018f, craneCol, 0.85f, 1.6f)
+                tokyoRect(cv, hookX - bw * 0.10f, y0 - H * 0.018f, bw * 0.20f, H * 0.018f, shade(craneCol, 1.15f), 0.95f)
+                if (night > 0.1f) {
+                    p.color = withA(0xFF3B30, night * (0.55f + 0.45f * sin(lastT * 2.2f + i)))
+                    cv.drawCircle(mastX, topY - H * 0.006f, 2.6f * dens, p)
+                }
             }
         }
         if (wx == Weather.SNOW) {
-            tokyoRect(cv, px, y0 - H * 0.002f, bw, H * 0.004f, 0xFFFFFF, 0.55f * wi * alpha)
+            tokyoRect(cv, px, y0 - H * 0.002f, bw, H * 0.004f, 0xFFFFFF, 0.55f * wi)
         }
 
-        // Finestre: più rade a qualità bassa e nel livello lontano.
-        val cols = max(2, (bw / (W * if (level == 0) 0.024f else 0.020f)).toInt())
-        val rowH = H * if (level == 0) 0.016f else 0.014f
-        val rows = max(1, (bh / rowH).toInt() - 1)
-        val colW = bw / cols
-        val step = when {
-            cfg.quality == 2 && level == 0 -> 2
-            cfg.quality == 2 -> 1
-            else -> 1
-        }
-        var row = 1
-        while (row <= rows) {
-            var c = 0
-            while (c < cols) {
-                val h = hash(idBase + i, row, c)
-                val wx0 = px + c * colW + colW * 0.30f
-                val wy0 = y0 + row * rowH + rowH * 0.28f
-                if (dayWindowAlpha > 0.03f && h % 100 < 30) {
-                    tokyoRect(cv, wx0, wy0, colW * 0.36f, rowH * 0.30f, shade(col, 0.55f), dayWindowAlpha * alpha)
-                }
-                if (h % 100 < if (level == 0) 22 else 30) {
-                    val wc = when ((h shr 8) % 7) {
-                        0 -> 0x9FE8FF
-                        1 -> 0xFFB7D9
-                        2 -> 0xB8FFD8
-                        else -> 0xFFE0A3
-                    }
-                    val slowOff = (h shr 12) % 17 == 0 && ((lastT * 0.18f).toInt() + (h shr 4)) % 6 < 2
-                    if (!slowOff) {
-                        tokyoRect(
-                            cv, wx0, wy0, colW * 0.36f, rowH * 0.30f, wc,
-                            windowAlpha * alpha * if (level == 0) 0.72f else 0.95f
-                        )
-                    }
-                }
-                c += step
+        // Finestre: più rade a qualità bassa (quality = 2) e nel livello
+        // lontano. Le gru non hanno finestre.
+        if (b.tier != 5) {
+            val cols = max(2, (bw / (W * if (level == 0) 0.024f else 0.020f)).toInt())
+            val rowH = H * if (level == 0) 0.016f else 0.014f
+            val rows = max(1, (bh / rowH).toInt() - 1)
+            val colW = bw / cols
+            val step = when {
+                cfg.quality == 2 && level == 0 -> 3
+                cfg.quality == 2 -> 2
+                else -> 1
             }
-            row += if (cfg.quality == 2 && level == 0) 2 else 1
+            val rowStep = if (cfg.quality == 2) 2 else 1
+            var row = 1
+            while (row <= rows) {
+                var c = 0
+                while (c < cols) {
+                    val h = hash(seed, row, c)
+                    val wx0 = px + c * colW + colW * 0.30f
+                    val wy0 = y0 + row * rowH + rowH * 0.28f
+                    if (dayWindowAlpha > 0.03f && h % 100 < 30) {
+                        tokyoRect(cv, wx0, wy0, colW * 0.36f, rowH * 0.30f, shade(col, 0.55f), dayWindowAlpha)
+                    }
+                    if (h % 100 < if (level == 0) 22 else 30) {
+                        val wc = when ((h shr 8) % 7) {
+                            0 -> 0x9FE8FF
+                            1 -> 0xFFB7D9
+                            2 -> 0xB8FFD8
+                            else -> 0xFFE0A3
+                        }
+                        val slowOff = (h shr 12) % 17 == 0 && ((lastT * 0.18f).toInt() + (h shr 4)) % 6 < 2
+                        if (!slowOff) {
+                            tokyoRect(
+                                cv, wx0, wy0, colW * 0.36f, rowH * 0.30f, wc,
+                                windowAlpha * if (level == 0) 0.72f else 0.95f
+                            )
+                        }
+                    }
+                    c += step
+                }
+                row += rowStep
+            }
         }
 
-        if (level > 0 && visibility > 0.45f) {
-            tokyoDrawBuildingSigns(cv, cfg, px, y0, bw, bh, seed, level, alpha)
+        // Insegne e negozi solo in città: in costa niente vetrine urbane.
+        if (level > 0 && b.zone.isCity) {
+            tokyoDrawBuildingSigns(cv, cfg, px, y0, bw, bh, seed, level, b.zone)
         }
-        if (level == 2 && visibility > 0.62f) {
-            tokyoDrawStorefront(cv, px, bw, seed, alpha)
+        if (level == 2 && b.zone.isCity) {
+            tokyoDrawStorefront(cv, px, bw, seed)
         }
     }
 }
@@ -395,7 +431,7 @@ private fun SceneRenderer.tokyoDrawBuildingSigns(
     bh: Float,
     seed: Int,
     level: Int,
-    alpha: Float
+    zone: TokyoPhases.Zone
 ) {
     val signChance = when {
         cfg.quality == 2 -> 34
@@ -406,7 +442,7 @@ private fun SceneRenderer.tokyoDrawBuildingSigns(
 
     val neon = TOKYO_SIGN_COLORS[(seed shr 4) % TOKYO_SIGN_COLORS.size]
     val flicker = tokyoFlicker(seed)
-    val glowAlpha = night * flicker * (0.22f + 0.12f * wetness) * alpha
+    val glowAlpha = night * flicker * (0.22f + 0.12f * wetness)
     // Di sera il pannello diventa scuro e tinto dal neon, non bianco slavato.
     val evening = min(1f, night * 1.7f)
     val panelCol = lerpC(0xE8E4DA, lerpC(0x10142E, neon, 0.20f), evening)
@@ -419,10 +455,10 @@ private fun SceneRenderer.tokyoDrawBuildingSigns(
     val signY = y0 + bh * 0.10f
     if (signH > H * 0.055f) {
         tokyoGlowRect(cv, signX - 7f * dens, signY - 7f * dens, signW + 14f * dens, signH + 14f * dens, neon, glowAlpha)
-        tokyoRoundRect(cv, signX, signY, signW, signH, 5f * dens, panelCol, 0.96f * alpha)
+        tokyoRoundRect(cv, signX, signY, signW, signH, 5f * dens, panelCol, 0.96f)
         p.style = Paint.Style.STROKE
         p.strokeWidth = max(1.2f, 2.2f * dens)
-        p.color = withA(neon, (0.28f + 0.72f * evening * flicker) * alpha)
+        p.color = withA(neon, (0.28f + 0.72f * evening * flicker))
         rf.set(signX, signY, signX + signW, signY + signH)
         cv.drawRoundRect(rf, 5f * dens, 5f * dens, p)
         p.style = Paint.Style.FILL
@@ -431,7 +467,7 @@ private fun SceneRenderer.tokyoDrawBuildingSigns(
         p.textAlign = Paint.Align.CENTER
         p.isFakeBoldText = true
         p.textSize = min(signW * 0.68f, signH / (chars.size + 0.45f))
-        p.color = withA(textCol, (0.72f + 0.28f * evening * flicker) * alpha)
+        p.color = withA(textCol, (0.72f + 0.28f * evening * flicker))
         val startY = signY + signH * 0.5f - (chars.size - 1) * p.textSize * 0.58f + p.textSize * 0.36f
         for (j in chars.indices) {
             cv.drawText(chars[j], signX + signW * 0.5f, startY + j * p.textSize * 1.16f, p)
@@ -440,25 +476,27 @@ private fun SceneRenderer.tokyoDrawBuildingSigns(
         p.textAlign = Paint.Align.LEFT
     }
 
-    // Cartellone orizzontale su alcuni edifici del livello medio.
-    if (level == 1 && (seed shr 11) % 3 == 0 && bw > W * 0.055f) {
+    // Cartellone orizzontale: ad Akihabara è la regola e più grande,
+    // altrove compare solo su alcuni edifici del livello medio.
+    val boardChance = if (zone == TokyoPhases.Zone.AKIHABARA) 2 else 3
+    if (level == 1 && (seed shr 11) % boardChance == 0 && bw > W * 0.055f) {
         val boardW = bw * 0.86f
-        val boardH = H * 0.034f
+        val boardH = if (zone == TokyoPhases.Zone.AKIHABARA) H * 0.048f else H * 0.034f
         val boardX = px + bw * 0.07f
         val boardY = y0 + bh * 0.16f
         val boardNeon = TOKYO_SIGN_COLORS[(seed shr 13) % TOKYO_SIGN_COLORS.size]
         tokyoGlowRect(cv, boardX - 6f * dens, boardY - 6f * dens, boardW + 12f * dens, boardH + 12f * dens, boardNeon, glowAlpha * 0.8f)
-        tokyoRoundRect(cv, boardX, boardY, boardW, boardH, 4f * dens, panelCol, 0.96f * alpha)
+        tokyoRoundRect(cv, boardX, boardY, boardW, boardH, 4f * dens, panelCol, 0.96f)
         p.style = Paint.Style.STROKE
         p.strokeWidth = max(1f, 1.8f * dens)
-        p.color = withA(boardNeon, (0.30f + 0.70f * evening * flicker) * alpha)
+        p.color = withA(boardNeon, (0.30f + 0.70f * evening * flicker))
         rf.set(boardX, boardY, boardX + boardW, boardY + boardH)
         cv.drawRoundRect(rf, 4f * dens, 4f * dens, p)
         p.style = Paint.Style.FILL
         p.textAlign = Paint.Align.CENTER
         p.isFakeBoldText = true
         p.textSize = boardH * 0.58f
-        p.color = withA(lerpC(shade(boardNeon, 0.70f), boardNeon, evening), (0.72f + 0.28f * evening * flicker) * alpha)
+        p.color = withA(lerpC(shade(boardNeon, 0.70f), boardNeon, evening), (0.72f + 0.28f * evening * flicker))
         cv.drawText(
             TOKYO_BILLBOARDS[(seed shr 15) % TOKYO_BILLBOARDS.size],
             boardX + boardW * 0.5f,
@@ -470,16 +508,16 @@ private fun SceneRenderer.tokyoDrawBuildingSigns(
     }
 }
 
-private fun SceneRenderer.tokyoDrawStorefront(cv: Canvas, px: Float, bw: Float, seed: Int, alpha: Float) {
+private fun SceneRenderer.tokyoDrawStorefront(cv: Canvas, px: Float, bw: Float, seed: Int) {
     val shopH = H * 0.052f
     val shopY = baseY - shopH
     val warm = lerpC(0xFFE2B0, 0xFFB85C, night)
     val cool = lerpC(0xDFF4FF, 0x9FE8FF, night)
 
     // Vetrine calde e tende.
-    tokyoRect(cv, px + bw * 0.06f, shopY, bw * 0.88f, shopH, lerpC(0x4A4038, 0x1B1220, night), 0.96f * alpha)
-    tokyoRect(cv, px + bw * 0.10f, shopY + shopH * 0.24f, bw * 0.34f, shopH * 0.58f, warm, (0.28f + 0.62f * lightsOn) * alpha)
-    tokyoRect(cv, px + bw * 0.52f, shopY + shopH * 0.24f, bw * 0.34f, shopH * 0.58f, cool, (0.22f + 0.58f * lightsOn) * alpha)
+    tokyoRect(cv, px + bw * 0.06f, shopY, bw * 0.88f, shopH, lerpC(0x4A4038, 0x1B1220, night), 0.96f)
+    tokyoRect(cv, px + bw * 0.10f, shopY + shopH * 0.24f, bw * 0.34f, shopH * 0.58f, warm, (0.28f + 0.62f * lightsOn))
+    tokyoRect(cv, px + bw * 0.52f, shopY + shopH * 0.24f, bw * 0.34f, shopH * 0.58f, cool, (0.22f + 0.58f * lightsOn))
     val awning = TOKYO_SIGN_COLORS[(seed shr 5) % TOKYO_SIGN_COLORS.size]
     path.reset()
     path.moveTo(px + bw * 0.04f, shopY + shopH * 0.18f)
@@ -487,7 +525,7 @@ private fun SceneRenderer.tokyoDrawStorefront(cv: Canvas, px: Float, bw: Float, 
     path.lineTo(px + bw * 0.90f, shopY + shopH * 0.34f)
     path.lineTo(px + bw * 0.10f, shopY + shopH * 0.34f)
     path.close()
-    p.color = withA(lerpC(shade(awning, 0.72f), awning, night * 0.55f), 0.96f * alpha)
+    p.color = withA(lerpC(shade(awning, 0.72f), awning, night * 0.55f), 0.96f)
     cv.drawPath(path, p)
 
     when (seed % 6) {
@@ -496,15 +534,15 @@ private fun SceneRenderer.tokyoDrawStorefront(cv: Canvas, px: Float, bw: Float, 
             for (j in 0 until 3) {
                 val lx = px + bw * (0.22f + j * 0.28f)
                 val ly = shopY - H * 0.012f
-                tokyoLine(cv, lx, shopY - H * 0.026f, lx, ly - H * 0.010f, 0x2A1A1A, 0.8f * alpha, 1.4f)
-                p.color = withA(0xE5392E, (0.55f + 0.45f * lightsOn) * alpha)
+                tokyoLine(cv, lx, shopY - H * 0.026f, lx, ly - H * 0.010f, 0x2A1A1A, 0.8f, 1.4f)
+                p.color = withA(0xE5392E, (0.55f + 0.45f * lightsOn))
                 rf.set(lx - W * 0.014f, ly - H * 0.011f, lx + W * 0.014f, ly + H * 0.011f)
                 cv.drawOval(rf, p)
-                p.color = withA(0xFFE8C8, 0.75f * lightsOn * alpha)
+                p.color = withA(0xFFE8C8, 0.75f * lightsOn)
                 cv.drawCircle(lx, ly, 2.2f * dens, p)
                 if (night > 0.1f) {
                     p.xfermode = Gfx.ADD
-                    p.color = withA(0xFF5A3C, 0.18f * night * alpha)
+                    p.color = withA(0xFF5A3C, 0.18f * night)
                     cv.drawCircle(lx, ly, W * 0.030f, p)
                     p.xfermode = null
                 }
@@ -512,7 +550,7 @@ private fun SceneRenderer.tokyoDrawStorefront(cv: Canvas, px: Float, bw: Float, 
             for (j in 0 until 4) {
                 tokyoRect(
                     cv, px + bw * (0.18f + j * 0.17f), shopY + shopH * 0.34f,
-                    bw * 0.13f, shopH * 0.34f, 0x243B6B, 0.92f * alpha
+                    bw * 0.13f, shopH * 0.34f, 0x243B6B, 0.92f
                 )
             }
         }
@@ -523,41 +561,40 @@ private fun SceneRenderer.tokyoDrawStorefront(cv: Canvas, px: Float, bw: Float, 
             val vh = shopH * 0.66f
             val vx = px + bw * if ((seed shr 6) % 2 == 0) 0.08f else 0.44f
             val vy = baseY - vh
-            val bodyCols = intArrayOf(0xD9362B, 0x1450A0, 0x0E8A7B, 0xF2EEE4)
-            val body = bodyCols[(seed shr 8) % bodyCols.size]
-            tokyoGlowRect(cv, vx - 5f * dens, vy - 5f * dens, vw + 10f * dens, vh + 10f * dens, 0x9FE8FF, 0.16f * night * alpha)
-            tokyoRoundRect(cv, vx, vy, vw, vh, 4f * dens, lerpC(body, shade(body, 1.18f), night * 0.45f), 0.98f * alpha)
+            val body = TOKYO_VENDING_COLORS[(seed shr 8) % TOKYO_VENDING_COLORS.size]
+            tokyoGlowRect(cv, vx - 5f * dens, vy - 5f * dens, vw + 10f * dens, vh + 10f * dens, 0x9FE8FF, 0.16f * night)
+            tokyoRoundRect(cv, vx, vy, vw, vh, 4f * dens, lerpC(body, shade(body, 1.18f), night * 0.45f), 0.98f)
             // Striscia luminosa superiore e vetrina.
-            tokyoRect(cv, vx + vw * 0.08f, vy + vh * 0.06f, vw * 0.84f, vh * 0.10f, 0xFFF6D8, (0.45f + 0.55f * lightsOn) * alpha)
-            tokyoRect(cv, vx + vw * 0.08f, vy + vh * 0.20f, vw * 0.62f, vh * 0.46f, 0x18324A, 0.95f * alpha)
+            tokyoRect(cv, vx + vw * 0.08f, vy + vh * 0.06f, vw * 0.84f, vh * 0.10f, 0xFFF6D8, (0.45f + 0.55f * lightsOn))
+            tokyoRect(cv, vx + vw * 0.08f, vy + vh * 0.20f, vw * 0.62f, vh * 0.46f, 0x18324A, 0.95f)
             for (r in 0 until 3) {
                 for (c in 0 until 4) {
                     val col = TOKYO_SIGN_COLORS[(seed + r * 4 + c) % TOKYO_SIGN_COLORS.size]
                     tokyoRoundRect(
                         cv, vx + vw * (0.12f + c * 0.145f), vy + vh * (0.24f + r * 0.14f),
                         vw * 0.095f, vh * 0.10f, 2f * dens, col,
-                        (0.60f + 0.40f * lightsOn) * alpha
+                        (0.60f + 0.40f * lightsOn)
                     )
                 }
             }
             // Comandi, gettoniera e sportello.
-            tokyoRect(cv, vx + vw * 0.76f, vy + vh * 0.20f, vw * 0.16f, vh * 0.34f, 0x1E2438, 0.92f * alpha)
-            p.color = withA(0xFFD400, (0.55f + 0.45f * lightsOn) * alpha)
+            tokyoRect(cv, vx + vw * 0.76f, vy + vh * 0.20f, vw * 0.16f, vh * 0.34f, 0x1E2438, 0.92f)
+            p.color = withA(0xFFD400, (0.55f + 0.45f * lightsOn))
             cv.drawCircle(vx + vw * 0.84f, vy + vh * 0.30f, 2.2f * dens, p)
-            tokyoRect(cv, vx + vw * 0.10f, vy + vh * 0.74f, vw * 0.58f, vh * 0.16f, 0x1E2438, 0.94f * alpha)
-            tokyoRect(cv, vx + vw * 0.16f, vy + vh * 0.79f, vw * 0.46f, vh * 0.045f, 0x9FE8FF, (0.35f + 0.45f * lightsOn) * alpha)
+            tokyoRect(cv, vx + vw * 0.10f, vy + vh * 0.74f, vw * 0.58f, vh * 0.16f, 0x1E2438, 0.94f)
+            tokyoRect(cv, vx + vw * 0.16f, vy + vh * 0.79f, vw * 0.46f, vh * 0.045f, 0x9FE8FF, (0.35f + 0.45f * lightsOn))
         }
         2 -> {
             // Insegna bassa e menu illuminato.
             val neon = TOKYO_SIGN_COLORS[(seed shr 8) % TOKYO_SIGN_COLORS.size]
-            tokyoGlowRect(cv, px + bw * 0.12f, shopY - H * 0.020f, bw * 0.76f, H * 0.018f, neon, 0.16f * night * alpha)
-            tokyoRoundRect(cv, px + bw * 0.14f, shopY - H * 0.018f, bw * 0.72f, H * 0.016f, 3f * dens, lerpC(0xF2EEE4, 0x0A0C22, min(1f, night * 1.7f)), 0.97f * alpha)
+            tokyoGlowRect(cv, px + bw * 0.12f, shopY - H * 0.020f, bw * 0.76f, H * 0.018f, neon, 0.16f * night)
+            tokyoRoundRect(cv, px + bw * 0.14f, shopY - H * 0.018f, bw * 0.72f, H * 0.016f, 3f * dens, lerpC(0xF2EEE4, 0x0A0C22, min(1f, night * 1.7f)), 0.97f)
             p.textAlign = Paint.Align.CENTER
             p.isFakeBoldText = true
             p.textSize = H * 0.011f
             p.color = withA(
                 lerpC(shade(neon, 0.7f), neon, min(1f, night * 1.7f)),
-                (0.72f + 0.28f * min(1f, night * 1.7f)) * alpha
+                (0.72f + 0.28f * min(1f, night * 1.7f))
             )
             cv.drawText(TOKYO_BILLBOARDS[(seed shr 10) % TOKYO_BILLBOARDS.size], px + bw * 0.5f, shopY - H * 0.006f, p)
             p.isFakeBoldText = false
@@ -565,8 +602,8 @@ private fun SceneRenderer.tokyoDrawStorefront(cv: Canvas, px: Float, bw: Float, 
         }
         3 -> {
             // Porta scorrevole e piccola lanterna singola.
-            tokyoRect(cv, px + bw * 0.38f, shopY + shopH * 0.28f, bw * 0.24f, shopH * 0.72f, 0x2B2118, 0.96f * alpha)
-            p.color = withA(0xE5392E, (0.55f + 0.45f * lightsOn) * alpha)
+            tokyoRect(cv, px + bw * 0.38f, shopY + shopH * 0.28f, bw * 0.24f, shopH * 0.72f, 0x2B2118, 0.96f)
+            p.color = withA(0xE5392E, (0.55f + 0.45f * lightsOn))
             rf.set(px + bw * 0.78f, shopY - H * 0.018f, px + bw * 0.94f, shopY + H * 0.004f)
             cv.drawOval(rf, p)
         }
@@ -576,7 +613,7 @@ private fun SceneRenderer.tokyoDrawStorefront(cv: Canvas, px: Float, bw: Float, 
                 tokyoRect(
                     cv, px + bw * (0.12f + j * 0.27f), shopY + shopH * 0.30f,
                     bw * 0.21f, shopH * 0.52f,
-                    if (j == 1) cool else warm, (0.35f + 0.55f * lightsOn) * alpha
+                    if (j == 1) cool else warm, (0.35f + 0.55f * lightsOn)
                 )
             }
         }
@@ -585,28 +622,27 @@ private fun SceneRenderer.tokyoDrawStorefront(cv: Canvas, px: Float, bw: Float, 
             for (j in 0 until 3) {
                 tokyoRect(
                     cv, px + bw * (0.16f + j * 0.18f), shopY + shopH * 0.30f,
-                    bw * 0.14f, shopH * 0.36f, 0x243B6B, 0.92f * alpha
+                    bw * 0.14f, shopH * 0.36f, 0x243B6B, 0.92f
                 )
             }
             tokyoRoundRect(
                 cv, px + bw * 0.72f, shopY + shopH * 0.28f, bw * 0.16f, shopH * 0.48f,
-                3f * dens, 0xFFF3C4, (0.45f + 0.50f * lightsOn) * alpha
+                3f * dens, 0xFFF3C4, (0.45f + 0.50f * lightsOn)
             )
         }
     }
 }
 
-private fun SceneRenderer.tokyoDrawTokyoTower(cv: Canvas, phase: TokyoPhases.State) {
-    // Ancorata al giro: attraversa la città ed esce prima della baia.
-    val cx = W * (1.12f - (phase.position - 0.8f) * 0.16f)
+private fun SceneRenderer.tokyoDrawTokyoTower(cv: Canvas) {
+    // Ancorata al mondo a Shinjuku (ph 0.07), parallasse del livello mid.
+    val cx = tokyoScreenX(0.07f, TokyoPhases.MID_F)
     val h = H * 0.43f
     val w = W * 0.17f
     if (cx < -w || cx > W + w) return
     val base = baseY + H * 0.01f
     val topY = base - h
     val col = lerpC(0xD94F30, 0xFF6A2A, night)
-    val alpha = (0.72f + 0.28f * night) * phase.cityVisibilityAt(cx / W)
-    if (alpha <= 0.03f) return
+    val alpha = 0.72f + 0.28f * night
 
     if (night > 0.08f) {
         p.xfermode = Gfx.ADD
@@ -641,8 +677,9 @@ private fun SceneRenderer.tokyoDrawTokyoTower(cv: Canvas, phase: TokyoPhases.Sta
     cv.drawCircle(cx, topY, 3f * dens, p)
 }
 
-private fun SceneRenderer.tokyoDrawSkytree(cv: Canvas, phase: TokyoPhases.State) {
-    val cx = W * (1.15f - (phase.position - 3.4f) * 0.22f)
+private fun SceneRenderer.tokyoDrawSkytree(cv: Canvas) {
+    // Ancorata al mondo a Shinjuku (ph 0.155), parallasse del livello far.
+    val cx = tokyoScreenX(0.155f, TokyoPhases.FAR_F)
     val h = H * 0.54f
     val w = W * 0.105f
     if (cx < -w || cx > W + w) return
@@ -655,8 +692,7 @@ private fun SceneRenderer.tokyoDrawSkytree(cv: Canvas, phase: TokyoPhases.State)
         else -> lerpC(0xFFC857, 0x59D4FF, lightPhase - 2f)
     }
     val body = lerpC(0xB9C4D6, shade(lightCol, 0.72f), night * 0.75f)
-    val alpha = (0.68f + 0.32f * night) * phase.cityVisibilityAt(cx / W)
-    if (alpha <= 0.03f) return
+    val alpha = 0.68f + 0.32f * night
 
     if (night > 0.08f) {
         p.xfermode = Gfx.ADD
@@ -685,12 +721,12 @@ private fun SceneRenderer.tokyoDrawSkytree(cv: Canvas, phase: TokyoPhases.State)
     cv.drawCircle(cx, topY, 3f * dens, p)
 }
 
-private fun SceneRenderer.tokyoDrawSensoji(cv: Canvas, state: TokyoSeasonalState, phase: TokyoPhases.State) {
+private fun SceneRenderer.tokyoDrawSensoji(cv: Canvas, state: TokyoSeasonalState) {
     val w = W * 0.54f
-    // Ancorato al giro urbano: attraversa la città ed esce prima della baia.
-    val x = W * (1.02f - (phase.position - 5.1f) * 0.20f) - w * 0.5f
+    // Ancorato al mondo nel quartiere vecchio (ph 0.39), livello near:
+    // entra ed esce intero, mai in costa o sul mare.
+    val x = tokyoScreenX(0.39f, TokyoPhases.NEAR_F) - w * 0.5f
     if (x > W || x + w < 0f) return
-    if (phase.cityVisibilityAt((x + w * 0.5f) / W) <= 0.03f) return
     val base = baseY + H * 0.012f
     val gateH = H * 0.205f
     val gateY = base - gateH
@@ -784,10 +820,14 @@ private fun SceneRenderer.tokyoDrawSensoji(cv: Canvas, state: TokyoSeasonalState
 }
 
 
-private fun SceneRenderer.tokyoDrawBay(cv: Canvas, phase: TokyoPhases.State) {
+/**
+ * Mare sempre disegnato dietro i livelli, a schermo intero e senza
+ * ritagli: orizzonte, colline lontane, acqua e riflessi. In città lo
+ * coprono gli edifici; in costa e sul mare si apre l'acqua vera.
+ */
+private fun SceneRenderer.tokyoDrawSea(cv: Canvas) {
     val horizon = baseY - H * 0.175f
     val base = baseY + H * 0.012f
-    val islandCx = TokyoPhases.islandCenterX(phase) * W
 
     // Colline lontane sull'orizzonte: basse e morbide, nessuna skyline.
     val hillCol = lerpC(0x7FA3B8, 0x2C4470, night)
@@ -832,15 +872,14 @@ private fun SceneRenderer.tokyoDrawBay(cv: Canvas, phase: TokyoPhases.State) {
         tokyoRect(cv, lx, ly, len, max(1f, 1.7f * dens), col, (0.16f + 0.48f * night) * twinkle)
     }
 
-    tokyoDrawRainbowBridge(cv, islandCx + W * 0.16f, horizon + H * 0.058f)
-    tokyoDrawIsland(cv, islandCx, horizon, base)
 }
 
 private fun SceneRenderer.tokyoDrawRainbowBridge(cv: Canvas, centerX: Float, deckY: Float) {
-    val w = W * 1.24f
+    // Lontano sul mare, parallasse far: più piccolo dell'isola.
+    val w = W * 0.98f
     val x = centerX - w * 0.5f
     if (x > W || x + w < 0f) return
-    val towerH = H * 0.165f
+    val towerH = H * 0.130f
     val col = lerpC(0xD8DEE8, 0xAFC8EE, night)
     val alpha = 0.62f + 0.38f * night
 
@@ -1067,11 +1106,9 @@ private fun SceneRenderer.tokyoDrawGalleon(cv: Canvas, cx: Float, waterY: Float,
     tokyoRect(cv, x + shipW * 0.07f, hullTop - H * 0.020f, shipW * 0.86f, H * 0.020f, shade(wood, 1.18f))
     tokyoRect(cv, x + shipW * 0.04f, hullTop + H * 0.006f, shipW * 0.92f, H * 0.006f, 0xD8A84A, 0.55f + 0.45f * lightsOn)
     // Alberi, pennoni e vele raccolte.
-    val mastTops = FloatArray(3)
     for (i in 0 until 3) {
         val mx = x + shipW * (0.28f + i * 0.24f)
         val mh = H * (0.175f - abs(i - 1) * 0.028f)
-        mastTops[i] = hullTop - mh
         tokyoLine(cv, mx, hullTop - H * 0.012f, mx, hullTop - mh, 0x4A3226, 0.96f, 3f)
         tokyoLine(cv, mx - shipW * 0.12f, hullTop - mh * 0.80f, mx + shipW * 0.12f, hullTop - mh * 0.80f, 0x4A3226, 0.92f, 2.2f)
         tokyoLine(cv, mx - shipW * 0.10f, hullTop - mh * 0.56f, mx + shipW * 0.10f, hullTop - mh * 0.56f, 0x4A3226, 0.92f, 2.2f)
@@ -1089,10 +1126,12 @@ private fun SceneRenderer.tokyoDrawGalleon(cv: Canvas, cx: Float, waterY: Float,
         for (seg in 0 until 2) {
             val x0 = x + shipW * (0.28f + seg * 0.24f)
             val x1 = x + shipW * (0.52f + seg * 0.24f)
+            val top0 = hullTop - H * (0.175f - abs(seg - 1) * 0.028f)
+            val top1 = hullTop - H * (0.175f - abs(seg) * 0.028f)
             for (i in 0..8) {
                 val t = i / 8f
                 val lx = x0 + (x1 - x0) * t
-                val ly = mastTops[seg] + (mastTops[seg + 1] - mastTops[seg]) * t +
+                val ly = top0 + (top1 - top0) * t +
                     sin(t * 3.14159f) * H * 0.018f
                 p.color = withA(TOKYO_SIGN_COLORS[(i + seg * 3) % TOKYO_SIGN_COLORS.size], night * 0.95f)
                 cv.drawCircle(lx, ly, 2.1f * dens, p)
@@ -1112,74 +1151,149 @@ private fun SceneRenderer.tokyoDrawGalleon(cv: Canvas, cx: Float, waterY: Float,
     }
 }
 
-/** Lungomare della baia: ringhiera e lampioni caldi, senza negozi o pali urbani. */
-private fun SceneRenderer.tokyoDrawWaterfront(cv: Canvas, phase: TokyoPhases.State) {
+/**
+ * Lungomare in costa e sul mare: ringhiera e lampioni caldi ancorati al
+ * mondo (f = 0.30). In città non c'è; niente negozi o pali urbani qui.
+ */
+private fun SceneRenderer.tokyoDrawWaterfront(cv: Canvas) {
+    val f = 0.30f
     val railY = baseY - H * 0.016f
-    val spacing = W * 0.46f
-    val x0 = fmod(-scroll * 0.30f + W * 0.10f, spacing)
-    // Ringhiera a segmenti, solo dove c'è davvero la baia.
-    var sx = 0f
-    while (sx < W) {
-        if (phase.bayVisibilityAt((sx + W * 0.02f) / W) > 0.25f) {
-            tokyoRect(cv, sx, railY, W * 0.04f, max(1f, 2f * dens), lerpC(0x8F8CA0, 0xB9C8E8, night), 0.85f)
-            tokyoRect(cv, sx, railY + H * 0.008f, W * 0.04f, max(1f, 1.4f * dens), lerpC(0x8F8CA0, 0xB9C8E8, night), 0.55f)
-        }
-        sx += W * 0.04f
-    }
-    var k = -1
-    while (k * spacing + x0 < W + spacing) {
-        val x = x0 + k * spacing
-        if (phase.bayVisibilityAt(x / W) > 0.35f) {
-            val top = baseY - H * 0.082f
-            tokyoLine(cv, x, baseY, x, top, lerpC(0x4A4038, 0x2A2E44, night), 0.95f, 3.4f)
-            tokyoLine(cv, x, top, x + W * 0.035f, top, lerpC(0x4A4038, 0x2A2E44, night), 0.95f, 3f)
-            if (night > 0.06f) {
-                p.xfermode = Gfx.ADD
-                p.color = withA(0xFFD890, 0.20f * night)
-                cv.drawCircle(x + W * 0.038f, top + H * 0.004f, W * 0.045f, p)
-                p.xfermode = null
+    val railCol = lerpC(0x8F8CA0, 0xB9C8E8, night)
+    // Ringhiera a segmenti in coordinate del mondo: ogni segmento esiste
+    // solo se il suo ph è in costa o sul mare.
+    val segWidths = 0.04f / f // larghezza mondo di un segmento da 0.04 W
+    val world = tokyoWorldWidths()
+    var n = ((world - 4f) / segWidths).toInt() - 1
+    val nEnd = ((world + 4f) / segWidths).toInt() + 1
+    while (n <= nEnd) {
+        val segWorld = n * segWidths
+        val ph = TokyoPhases.normalize(segWorld / TokyoPhases.TOKYO_LOOP)
+        if (TokyoPhases.zoneAt(ph).isWaterfront) {
+            val sx = tokyoScreenX(ph, f)
+            if (sx > -W * 0.05f && sx < W) {
+                tokyoRect(cv, sx, railY, W * 0.04f, max(1f, 2f * dens), railCol, 0.85f)
+                tokyoRect(cv, sx, railY + H * 0.008f, W * 0.04f, max(1f, 1.4f * dens), railCol, 0.55f)
             }
-            p.color = withA(0xFFE2A3, 0.40f + 0.60f * lightsOn)
-            cv.drawCircle(x + W * 0.038f, top + H * 0.004f, 3.2f * dens, p)
+        }
+        n++
+    }
+    // Lampioni caldi ogni 1.53 larghezze di strada, solo sul lungomare.
+    val lampStepPh = 1.53f / TokyoPhases.TOKYO_LOOP
+    var k = 0
+    while (k * lampStepPh < 1f) {
+        val ph = 0.012f + k * lampStepPh
+        if (TokyoPhases.zoneAt(ph).isWaterfront) {
+            val x = tokyoScreenX(ph, f)
+            if (x > -W * 0.08f && x < W + W * 0.08f) {
+                val top = baseY - H * 0.082f
+                tokyoLine(cv, x, baseY, x, top, lerpC(0x4A4038, 0x2A2E44, night), 0.95f, 3.4f)
+                tokyoLine(cv, x, top, x + W * 0.035f, top, lerpC(0x4A4038, 0x2A2E44, night), 0.95f, 3f)
+                if (night > 0.06f) {
+                    p.xfermode = Gfx.ADD
+                    p.color = withA(0xFFD890, 0.20f * night)
+                    cv.drawCircle(x + W * 0.038f, top + H * 0.004f, W * 0.045f, p)
+                    p.xfermode = null
+                }
+                p.color = withA(0xFFE2A3, 0.40f + 0.60f * lightsOn)
+                cv.drawCircle(x + W * 0.038f, top + H * 0.004f, 3.2f * dens, p)
+            }
         }
         k++
     }
 }
 
+/**
+ * Ferrovia sopraelevata solo in città: finisce con un terminale alla fine
+ * del quartiere vecchio (ph 0.44) e ricomincia all'inizio della Città B
+ * (ph 0.80). In costa e sul mare niente binari. Trave e pilastri sono
+ * ancorati al mondo (f = 0.35) e passano sopra negozi e distributori
+ * senza tagliarli.
+ */
 private fun SceneRenderer.tokyoDrawRail(cv: Canvas) {
-    // Ferrovia davvero sopraelevata: passa sopra negozi e distributori
-    // senza tagliarli a metà.
+    val f = 0.35f
     val railTop = roadY - H * 0.082f
     val beamH = H * 0.0075f
-    val sp = W * 0.52f
-    val x0 = fmod(-scroll * 0.35f + W * 0.2f, sp)
-    p.style = Paint.Style.FILL
-    p.color = op(lerpC(0x55546A, 0x1C1C2C, night))
-    var k = -1
-    while (k * sp + x0 < W + sp) {
-        val x = x0 + k * sp
-        cv.drawRect(x - W * 0.022f, railTop + beamH, x + W * 0.022f, railTop + beamH + H * 0.004f, p)
-        cv.drawRect(x - W * 0.007f, railTop + beamH, x + W * 0.007f, roadY, p)
+    // Trave a segmenti mondo: esiste solo dove il ph è città.
+    val segPh = 0.005f
+    val segScreenW = segPh * TokyoPhases.TOKYO_LOOP * f * W
+    var ph = 0f
+    while (ph < 1f) {
+        if (TokyoPhases.zoneAt(ph + segPh * 0.5f).isCity) {
+            val sx = tokyoScreenX(ph, f)
+            if (sx > -segScreenW && sx < W) {
+                p.style = Paint.Style.FILL
+                p.color = op(lerpC(0x8F8CA0, 0x3E3E52, night))
+                cv.drawRect(sx, railTop, sx + segScreenW + 1f, railTop + beamH, p)
+                p.color = withA(0x000000, 0.25f)
+                cv.drawRect(sx, railTop + beamH, sx + segScreenW + 1f, railTop + beamH + H * 0.003f, p)
+            }
+        }
+        ph += segPh
+    }
+    // Pilastri ogni 1.49 larghezze di strada, solo in città.
+    val pillarStepPh = 1.49f / TokyoPhases.TOKYO_LOOP
+    var k = 0
+    while (k * pillarStepPh < 1f) {
+        val pPh = 0.008f + k * pillarStepPh
+        if (TokyoPhases.zoneAt(pPh).isCity) {
+            val x = tokyoScreenX(pPh, f)
+            if (x > -W * 0.04f && x < W + W * 0.04f) {
+                p.style = Paint.Style.FILL
+                p.color = op(lerpC(0x55546A, 0x1C1C2C, night))
+                cv.drawRect(x - W * 0.022f, railTop + beamH, x + W * 0.022f, railTop + beamH + H * 0.004f, p)
+                cv.drawRect(x - W * 0.007f, railTop + beamH, x + W * 0.007f, roadY, p)
+            }
+        }
         k++
     }
-    p.color = op(lerpC(0x8F8CA0, 0x3E3E52, night))
-    cv.drawRect(0f, railTop, W, railTop + beamH, p)
-    p.color = withA(0x000000, 0.25f)
-    cv.drawRect(0f, railTop + beamH, W, railTop + beamH + H * 0.003f, p)
-    val js = W * 0.09f
-    var jx = fmod(-scroll * 0.35f, js)
-    while (jx < W) {
-        cv.drawRect(jx, railTop, jx + 1.5f * dens, railTop + beamH, p)
-        jx += js
-    }
+    // Terminali: piccola stazione/viadotto chiuso ai due capi della linea.
+    tokyoDrawRailTerminal(cv, TokyoPhases.OLD_TOWN_END, f, railTop, beamH, endOfLine = true)
+    tokyoDrawRailTerminal(cv, TokyoPhases.COAST_IN_END, f, railTop, beamH, endOfLine = false)
 }
 
+private fun SceneRenderer.tokyoDrawRailTerminal(
+    cv: Canvas,
+    ph: Float,
+    f: Float,
+    railTop: Float,
+    beamH: Float,
+    endOfLine: Boolean
+) {
+    val x = tokyoScreenX(ph, f)
+    val w = W * 0.16f
+    val left = if (endOfLine) x - w else x
+    if (left > W || left + w < 0f) return
+    // Pensilina, pilastri e segnale rosso di fine linea.
+    tokyoRect(cv, left, railTop - H * 0.030f, w, H * 0.008f, lerpC(0x6E6A82, 0x2E3048, night), 0.97f)
+    tokyoRect(cv, left + w * 0.06f, railTop - H * 0.022f, W * 0.012f, H * 0.022f + beamH, lerpC(0x55546A, 0x1C1C2C, night), 0.97f)
+    tokyoRect(cv, left + w * 0.88f, railTop - H * 0.022f, W * 0.012f, H * 0.022f + beamH, lerpC(0x55546A, 0x1C1C2C, night), 0.97f)
+    tokyoRect(cv, left + w * 0.18f, railTop - H * 0.020f, w * 0.64f, H * 0.014f, 0xFFE2A3, 0.30f + 0.55f * lightsOn)
+    val signalX = if (endOfLine) x - W * 0.012f else x + W * 0.012f
+    tokyoLine(cv, signalX, railTop, signalX, railTop - H * 0.026f, 0x2E3448, 0.95f, 2.6f)
+    p.color = withA(0xFF3B30, 0.45f + 0.55f * lightsOn)
+    cv.drawCircle(signalX, railTop - H * 0.030f, 3.4f * dens, p)
+}
+
+/**
+ * Treno urbano: parte solo in piena città e il passaggio dura 10 secondi,
+ * così anche alla velocità massima finisce prima della costa. In costa e
+ * sul mare non passa nessun treno.
+ */
 private fun SceneRenderer.tokyoDrawTrain(cv: Canvas) {
     val railTop = roadY - H * 0.082f
-    val cycle = 42f
-    val duration = 13f
-    val phase = fmod(lastT + 9f, cycle)
-    if (phase >= duration) return
+    val duration = 10f
+    val roadPh = tokyoRoadPh()
+    val elapsed = lastT - tokyoTrainStartT
+    if (elapsed >= duration && lastT >= tokyoTrainNextT) {
+        // Finestre sicure: da qui, in 10 s, la strada non raggiunge la costa.
+        val safeStart = (roadPh in 0.04f..0.30f) || (roadPh in 0.82f..0.90f)
+        if (safeStart) {
+            tokyoTrainStartT = lastT
+            tokyoTrainNextT = lastT + 30f
+        }
+    }
+    val phase = lastT - tokyoTrainStartT
+    if (phase < 0f || phase >= duration) return
     val carW = W * 0.195f
     val gap = W * 0.008f
     val segs = 5
@@ -1224,35 +1338,46 @@ private fun SceneRenderer.tokyoDrawTrain(cv: Canvas) {
     cv.drawCircle(x + 2f * dens, lightY, 2.5f * dens, p)
 }
 
+/**
+ * Arredo stradale ancorato al mondo, solo in città: pali elettrici senza
+ * cartelli, semafori con supporto proprio agli incroci, ingressi stazione
+ * bassi e alberi. In costa e sul mare niente pali urbani né alberi.
+ */
 private fun SceneRenderer.tokyoDrawStreetFurniture(
     cv: Canvas,
     cfg: Config,
-    state: TokyoSeasonalState,
-    phase: TokyoPhases.State
+    state: TokyoSeasonalState
 ) {
+    val f = 0.30f
     // Pali elettrici e fili: nessun cartello e nessun semaforo appeso qui.
-    val poleSpacing = W * 0.78f
-    val pole0 = fmod(-scroll * 0.30f + W * 0.12f, poleSpacing)
+    val poleStepPh = 2.60f / TokyoPhases.TOKYO_LOOP
     val poleTop = roadY - H * 0.185f
-    var k = -1
-    while (k * poleSpacing + pole0 < W + poleSpacing) {
-        val x = pole0 + k * poleSpacing
-        val nextX = x + poleSpacing
-        if (phase.cityVisibilityAt(x / W) > 0.30f) {
-            tokyoLine(cv, x, roadY, x, poleTop, lerpC(0x4A4038, 0x232336, night), 0.96f, 4f)
-            tokyoLine(cv, x - W * 0.055f, poleTop + H * 0.018f, x + W * 0.055f, poleTop + H * 0.018f, 0x2E2A32, 0.92f, 3f)
-            tokyoLine(cv, x - W * 0.042f, poleTop + H * 0.045f, x + W * 0.042f, poleTop + H * 0.045f, 0x2E2A32, 0.88f, 2.4f)
-            if (cfg.quality < 2 && phase.cityVisibilityAt(nextX / W) > 0.30f) {
-                for (j in 0 until 3) {
-                    val y = poleTop + H * (0.018f + j * 0.027f)
-                    p.style = Paint.Style.STROKE
-                    p.strokeWidth = max(1f, 1.4f * dens)
-                    p.color = withA(0x11131F, 0.55f)
-                    path.reset()
-                    path.moveTo(x, y)
-                    path.quadTo((x + nextX) * 0.5f, y + H * 0.030f, nextX, y)
-                    cv.drawPath(path, p)
-                    p.style = Paint.Style.FILL
+    var k = 0
+    while (k * poleStepPh < 1f) {
+        val ph = 0.015f + k * poleStepPh
+        val nextPh = ph + poleStepPh
+        if (TokyoPhases.zoneAt(ph).isCity) {
+            val x = tokyoScreenX(ph, f)
+            if (x > -W * 0.10f && x < W + W * 0.10f) {
+                tokyoLine(cv, x, roadY, x, poleTop, lerpC(0x4A4038, 0x232336, night), 0.96f, 4f)
+                tokyoLine(cv, x - W * 0.055f, poleTop + H * 0.018f, x + W * 0.055f, poleTop + H * 0.018f, 0x2E2A32, 0.92f, 3f)
+                tokyoLine(cv, x - W * 0.042f, poleTop + H * 0.045f, x + W * 0.042f, poleTop + H * 0.045f, 0x2E2A32, 0.88f, 2.4f)
+                // Fili solo verso il palo successivo se anche lui è in città.
+                if (cfg.quality < 2 && TokyoPhases.zoneAt(nextPh).isCity) {
+                    val nextX = tokyoScreenX(nextPh, f)
+                    if (nextX > x && nextX < W + W * 0.85f) {
+                        for (j in 0 until 3) {
+                            val y = poleTop + H * (0.018f + j * 0.027f)
+                            p.style = Paint.Style.STROKE
+                            p.strokeWidth = max(1f, 1.4f * dens)
+                            p.color = withA(0x11131F, 0.55f)
+                            path.reset()
+                            path.moveTo(x, y)
+                            path.quadTo((x + nextX) * 0.5f, y + H * 0.030f, nextX, y)
+                            cv.drawPath(path, p)
+                            p.style = Paint.Style.FILL
+                        }
+                    }
                 }
             }
         }
@@ -1260,75 +1385,82 @@ private fun SceneRenderer.tokyoDrawStreetFurniture(
     }
 
     // Semafori: supporti propri, rari, solo agli incroci del tratto urbano.
-    val signalSpacing = W * 1.65f
-    val signal0 = fmod(-scroll * 0.30f + W * 0.58f, signalSpacing)
-    k = -1
-    while (k * signalSpacing + signal0 < W + signalSpacing) {
-        val x = signal0 + k * signalSpacing
-        if (phase.cityVisibilityAt((x + W * 0.05f) / W) > 0.45f) {
-            val headY = roadY - H * 0.148f
-            val headX = x + W * 0.018f
-            val headW = W * 0.088f
-            val headH = H * 0.030f
-            tokyoLine(cv, x, roadY, x, headY, lerpC(0x3A3F52, 0x1E2236, night), 0.97f, 4.5f)
-            tokyoLine(cv, x, headY, headX + headW, headY, lerpC(0x3A3F52, 0x1E2236, night), 0.97f, 3.5f)
-            tokyoRoundRect(cv, headX, headY - headH * 0.5f, headW, headH, 5f * dens, 0x11131F, 0.98f)
-            val signalPhase = ((lastT / 4f).toInt() + k + 20) % 3
-            for (j in 0 until 3) {
-                val on = signalPhase == j
-                val cx = headX + headW * (0.20f + j * 0.30f)
-                // Visiera sopra ogni luce, così si legge come semaforo.
-                tokyoRect(cv, cx - W * 0.011f, headY - headH * 0.52f, W * 0.022f, H * 0.006f, 0x05070D, 0.95f)
-                if (on && night > 0.08f) {
-                    p.xfermode = Gfx.ADD
-                    p.color = withA(TOKYO_TRAFFIC_COLORS[j], 0.22f * night)
-                    cv.drawCircle(cx, headY, W * 0.026f, p)
-                    p.xfermode = null
+    val signalStepPh = 5.50f / TokyoPhases.TOKYO_LOOP
+    k = 0
+    while (k * signalStepPh < 1f) {
+        val ph = 0.045f + k * signalStepPh
+        if (TokyoPhases.zoneAt(ph).isCity) {
+            val x = tokyoScreenX(ph, f)
+            if (x > -W * 0.14f && x < W + W * 0.05f) {
+                val headY = roadY - H * 0.148f
+                val headX = x + W * 0.018f
+                val headW = W * 0.088f
+                val headH = H * 0.030f
+                tokyoLine(cv, x, roadY, x, headY, lerpC(0x3A3F52, 0x1E2236, night), 0.97f, 4.5f)
+                tokyoLine(cv, x, headY, headX + headW, headY, lerpC(0x3A3F52, 0x1E2236, night), 0.97f, 3.5f)
+                tokyoRoundRect(cv, headX, headY - headH * 0.5f, headW, headH, 5f * dens, 0x11131F, 0.98f)
+                val signalPhase = ((lastT / 4f).toInt() + k) % 3
+                for (j in 0 until 3) {
+                    val on = signalPhase == j
+                    val cx = headX + headW * (0.20f + j * 0.30f)
+                    // Visiera sopra ogni luce, così si legge come semaforo.
+                    tokyoRect(cv, cx - W * 0.011f, headY - headH * 0.52f, W * 0.022f, H * 0.006f, 0x05070D, 0.95f)
+                    if (on && night > 0.08f) {
+                        p.xfermode = Gfx.ADD
+                        p.color = withA(TOKYO_TRAFFIC_COLORS[j], 0.22f * night)
+                        cv.drawCircle(cx, headY, W * 0.026f, p)
+                        p.xfermode = null
+                    }
+                    p.color = withA(TOKYO_TRAFFIC_COLORS[j], if (on) 0.98f else 0.20f)
+                    cv.drawCircle(cx, headY, 4.6f * dens, p)
                 }
-                p.color = withA(TOKYO_TRAFFIC_COLORS[j], if (on) 0.98f else 0.20f)
-                cv.drawCircle(cx, headY, 4.6f * dens, p)
             }
         }
         k++
     }
 
     // Ingressi stazione: bassi, vicino ai negozi, lontani dai semafori.
-    val stationSpacing = W * 2.10f
-    val station0 = fmod(-scroll * 0.30f + W * 1.28f, stationSpacing)
-    k = -1
-    while (k * stationSpacing + station0 < W + stationSpacing) {
-        val x = station0 + k * stationSpacing
+    val stationStepPh = 7.00f / TokyoPhases.TOKYO_LOOP
+    k = 0
+    while (k * stationStepPh < 1f) {
+        val ph = 0.10f + k * stationStepPh
         val w = W * 0.150f
-        if (phase.cityVisibilityAt((x + w * 0.5f) / W) > 0.55f) {
-            val signY = roadY - H * 0.064f
-            // Pensilina, pilastri e bocca d'ingresso illuminata.
-            tokyoRect(cv, x, signY + H * 0.026f, w, H * 0.038f, lerpC(0x2A3048, 0x171B30, night), 0.97f)
-            tokyoRect(cv, x + w * 0.10f, signY + H * 0.032f, w * 0.80f, H * 0.026f, 0xFFE2A3, 0.30f + 0.55f * lightsOn)
-            tokyoRect(cv, x + w * 0.04f, signY + H * 0.026f, w * 0.07f, H * 0.038f, 0x11131F, 0.95f)
-            tokyoRect(cv, x + w * 0.89f, signY + H * 0.026f, w * 0.07f, H * 0.038f, 0x11131F, 0.95f)
-            tokyoRoundRect(cv, x + w * 0.06f, signY, w * 0.88f, H * 0.026f, 4f * dens, 0x1450A0, 0.98f)
-            if (night > 0.08f) {
-                tokyoGlowRect(cv, x + w * 0.06f, signY - 4f * dens, w * 0.88f, H * 0.026f + 8f * dens, 0x2E7FE8, 0.14f * night)
+        if (TokyoPhases.zoneAt(ph).isCity) {
+            val x = tokyoScreenX(ph, f) - w * 0.5f
+            if (x > -w && x < W) {
+                val signY = roadY - H * 0.064f
+                // Pensilina, pilastri e bocca d'ingresso illuminata.
+                tokyoRect(cv, x, signY + H * 0.026f, w, H * 0.038f, lerpC(0x2A3048, 0x171B30, night), 0.97f)
+                tokyoRect(cv, x + w * 0.10f, signY + H * 0.032f, w * 0.80f, H * 0.026f, 0xFFE2A3, 0.30f + 0.55f * lightsOn)
+                tokyoRect(cv, x + w * 0.04f, signY + H * 0.026f, w * 0.07f, H * 0.038f, 0x11131F, 0.95f)
+                tokyoRect(cv, x + w * 0.89f, signY + H * 0.026f, w * 0.07f, H * 0.038f, 0x11131F, 0.95f)
+                tokyoRoundRect(cv, x + w * 0.06f, signY, w * 0.88f, H * 0.026f, 4f * dens, 0x1450A0, 0.98f)
+                if (night > 0.08f) {
+                    tokyoGlowRect(cv, x + w * 0.06f, signY - 4f * dens, w * 0.88f, H * 0.026f + 8f * dens, 0x2E7FE8, 0.14f * night)
+                }
+                p.textAlign = Paint.Align.CENTER
+                p.isFakeBoldText = true
+                p.textSize = H * 0.016f
+                p.color = withA(0xFFFFFF, 0.96f)
+                cv.drawText(if ((k and 1) == 0) "駅 入口" else "駅 出口", x + w * 0.5f, signY + H * 0.019f, p)
+                p.isFakeBoldText = false
+                p.textAlign = Paint.Align.LEFT
             }
-            p.textAlign = Paint.Align.CENTER
-            p.isFakeBoldText = true
-            p.textSize = H * 0.016f
-            p.color = withA(0xFFFFFF, 0.96f)
-            cv.drawText(if ((k and 1) == 0) "駅 入口" else "駅 出口", x + w * 0.5f, signY + H * 0.019f, p)
-            p.isFakeBoldText = false
-            p.textAlign = Paint.Align.LEFT
         }
         k++
     }
 
     // Alberi lungo la strada: solo nel tratto urbano.
-    val treeSpacing = W * 0.53f
-    val tree0 = fmod(-scroll * 0.27f + W * 0.34f, treeSpacing)
-    k = -1
-    while (k * treeSpacing + tree0 < W + treeSpacing) {
-        val x = tree0 + k * treeSpacing
-        if (phase.cityVisibilityAt(x / W) > 0.40f) {
-            tokyoDrawTree(cv, x, state, k)
+    val treeF = 0.27f
+    val treeStepPh = 1.96f / TokyoPhases.TOKYO_LOOP
+    k = 0
+    while (k * treeStepPh < 1f) {
+        val ph = 0.028f + k * treeStepPh
+        if (TokyoPhases.zoneAt(ph).isCity) {
+            val x = tokyoScreenX(ph, treeF)
+            if (x > -W * 0.10f && x < W + W * 0.10f) {
+                tokyoDrawTree(cv, x, state, k)
+            }
         }
         k++
     }
@@ -1374,24 +1506,37 @@ private fun SceneRenderer.tokyoDrawTree(cv: Canvas, x: Float, state: TokyoSeason
     }
 }
 
-private fun SceneRenderer.tokyoDrawSakuraBranches(cv: Canvas, phase: TokyoPhases.State) {
-    // Rami fioriti negli angoli alti, come cornice leggera della scena.
-    for (side in 0..1) {
-        val dir = if (side == 0) 1f else -1f
-        val startX = if (side == 0) -W * 0.04f else W * 1.04f
-        val startY = H * 0.018f
-        tokyoLine(cv, startX, startY, startX + dir * W * 0.34f, H * 0.085f, 0x2E1E24, 0.92f * phase.cityAmount, 5f)
-        tokyoLine(cv, startX + dir * W * 0.13f, H * 0.045f, startX + dir * W * 0.30f, H * 0.025f, 0x2E1E24, 0.88f * phase.cityAmount, 3f)
-        tokyoLine(cv, startX + dir * W * 0.20f, H * 0.062f, startX + dir * W * 0.38f, H * 0.120f, 0x2E1E24, 0.84f * phase.cityAmount, 2.6f)
-        for (i in 0 until 34) {
-            val h = hash(side, i, 67)
-            val t = (h % 100) / 100f
-            val cx = startX + dir * W * (0.03f + t * 0.36f)
-            val cy = H * (0.015f + ((h shr 8) % 100) / 100f * 0.105f)
-            val r = W * (0.008f + ((h shr 16) % 10) * 0.0018f)
-            p.color = withA(if (i % 4 == 0) 0xFFE0EE else 0xFFB7D9, 0.72f + 0.24f * light)
-            cv.drawCircle(cx, cy, r, p)
+/**
+ * Rami fioriti ancorati al mondo in città (quartiere vecchio e rientro):
+ * attraversano lo schermo interi, mai sopra il mare.
+ */
+private fun SceneRenderer.tokyoDrawSakuraBranches(cv: Canvas) {
+    var cluster = 0
+    while (cluster < 3) {
+        val ph = when (cluster) {
+            0 -> 0.360f
+            1 -> 0.405f
+            else -> 0.870f
         }
+        val cx = tokyoScreenX(ph, TokyoPhases.NEAR_F)
+        if (cx > -W * 0.45f && cx < W + W * 0.45f) {
+            val dir = if (cluster == 1) -1f else 1f
+            val startX = cx - dir * W * 0.20f
+            val startY = H * 0.018f
+            tokyoLine(cv, startX, startY, startX + dir * W * 0.34f, H * 0.085f, 0x2E1E24, 0.92f, 5f)
+            tokyoLine(cv, startX + dir * W * 0.13f, H * 0.045f, startX + dir * W * 0.30f, H * 0.025f, 0x2E1E24, 0.88f, 3f)
+            tokyoLine(cv, startX + dir * W * 0.20f, H * 0.062f, startX + dir * W * 0.38f, H * 0.120f, 0x2E1E24, 0.84f, 2.6f)
+            for (i in 0 until 34) {
+                val h = hash(cluster, i, 67)
+                val t = (h % 100) / 100f
+                val fx = startX + dir * W * (0.03f + t * 0.36f)
+                val fy = H * (0.015f + ((h shr 8) % 100) / 100f * 0.105f)
+                val r = W * (0.008f + ((h shr 16) % 10) * 0.0018f)
+                p.color = withA(if (i % 4 == 0) 0xFFE0EE else 0xFFB7D9, 0.72f + 0.24f * light)
+                cv.drawCircle(fx, fy, r, p)
+            }
+        }
+        cluster++
     }
 }
 
@@ -1399,9 +1544,10 @@ private fun SceneRenderer.tokyoDrawFallingLeaves(
     cv: Canvas,
     cfg: Config,
     sakura: Boolean,
-    foreground: Boolean,
-    phase: TokyoPhases.State
+    foreground: Boolean
 ) {
+    // Petali e foglie solo nel tratto urbano: sul mare non cadono.
+    if (!TokyoPhases.zoneAt(tokyoRoadPh()).isCity) return
     val baseCount = when (cfg.quality) {
         0 -> 72
         1 -> 48
@@ -1420,8 +1566,6 @@ private fun SceneRenderer.tokyoDrawFallingLeaves(
             W * 1.20f
         ) - W * 0.10f
         if (y > roadY + H * 0.03f) continue
-        val visibility = phase.cityVisibilityAt(x / W)
-        if (visibility <= 0.10f) continue
         val size = W * (0.006f + prs[idx % prs.size] * 0.006f)
         val col = if (sakura) {
             if (i % 4 == 0) 0xFFE0EE else 0xFFB7D9
@@ -1431,57 +1575,71 @@ private fun SceneRenderer.tokyoDrawFallingLeaves(
         cv.save()
         cv.translate(x, y)
         cv.rotate((lastT * 55f + seed % 180) % 360f)
-        p.color = withA(col, (0.52f + 0.40f * light) * (1f - cover * 0.35f) * visibility)
+        p.color = withA(col, (0.52f + 0.40f * light) * (1f - cover * 0.35f))
         rf.set(-size, -size * 0.42f, size, size * 0.42f)
         cv.drawOval(rf, p)
         cv.restore()
     }
 }
 
-private fun SceneRenderer.tokyoDrawCrosswalkAndTenji(cv: Canvas, phase: TokyoPhases.State) {
-    // Strisce pedonali larghe che scorrono con la strada.
-    val period = W * 1.35f
-    val x0 = fmod(-scroll + W * 0.72f, period) - W * 0.25f
-    var k = -1
-    while (k * period + x0 < W + period) {
-        val cx = x0 + k * period
-        for (i in 0 until 5) {
-            val sx = cx + i * W * 0.045f
-            val visibility = phase.cityVisibilityAt((sx + W * 0.02f) / W)
-            if (visibility <= 0.10f) continue
-            path.reset()
-            path.moveTo(sx, asphY + rh * 0.08f)
-            path.lineTo(sx + W * 0.026f, asphY + rh * 0.08f)
-            path.lineTo(sx + W * 0.040f, edgeY - rh * 0.08f)
-            path.lineTo(sx + W * 0.014f, edgeY - rh * 0.08f)
-            path.close()
-            val tint = TOKYO_SIGN_COLORS[(i + k + 20) % TOKYO_SIGN_COLORS.size]
-            p.color = withA(lerpC(0xFFFFFF, tint, night * wetness * 0.45f), (0.20f + 0.34f * wetness + 0.12f * night) * visibility)
-            cv.drawPath(path, p)
+/**
+ * Strisce pedonali e tenji ancorati alla strada (f = 1), solo in città:
+ * in costa e sul mare la strada è lungomare, senza attraversamenti urbani.
+ */
+private fun SceneRenderer.tokyoDrawCrosswalkAndTenji(cv: Canvas) {
+    // Strisce pedonali larghe ogni 1.35 larghezze di strada.
+    val stepPh = 1.35f / TokyoPhases.TOKYO_LOOP
+    var k = 0
+    while (k * stepPh < 1f) {
+        val ph = 0.020f + k * stepPh
+        if (TokyoPhases.zoneAt(ph).isCity) {
+            val cx = tokyoScreenX(ph, 1f)
+            if (cx > -W * 0.30f && cx < W + W * 0.05f) {
+                for (i in 0 until 5) {
+                    val sx = cx + i * W * 0.045f
+                    path.reset()
+                    path.moveTo(sx, asphY + rh * 0.08f)
+                    path.lineTo(sx + W * 0.026f, asphY + rh * 0.08f)
+                    path.lineTo(sx + W * 0.040f, edgeY - rh * 0.08f)
+                    path.lineTo(sx + W * 0.014f, edgeY - rh * 0.08f)
+                    path.close()
+                    val tint = TOKYO_SIGN_COLORS[(i + k) % TOKYO_SIGN_COLORS.size]
+                    p.color = withA(
+                        lerpC(0xFFFFFF, tint, night * wetness * 0.45f),
+                        0.20f + 0.34f * wetness + 0.12f * night
+                    )
+                    cv.drawPath(path, p)
+                }
+            }
         }
         k++
     }
 
-    // Tenji gialli sul bordo del marciapiede/barriera.
+    // Tenji gialli sul bordo del marciapiede, a segmenti mondo.
     val stripY = roadY + barH * 0.58f
-    var stripX = 0f
-    while (stripX < W) {
-        val visibility = phase.cityVisibilityAt((stripX + W * 0.02f) / W)
-        if (visibility > 0.10f) {
-            tokyoRect(cv, stripX, stripY, W * 0.04f, H * 0.004f, 0xFFD400, (0.55f + 0.25f * light) * visibility)
+    val segWidths = 0.04f
+    val world = tokyoWorldWidths()
+    var n = ((world - 1.2f) / segWidths).toInt() - 1
+    val nEnd = ((world + 1.2f) / segWidths).toInt() + 1
+    while (n <= nEnd) {
+        val ph = TokyoPhases.normalize(n * segWidths / TokyoPhases.TOKYO_LOOP)
+        if (TokyoPhases.zoneAt(ph).isCity) {
+            val sx = tokyoScreenX(ph, 1f)
+            if (sx > -W * 0.05f && sx < W) {
+                tokyoRect(cv, sx, stripY, W * 0.04f, H * 0.004f, 0xFFD400, 0.55f + 0.25f * light)
+                p.color = withA(0xFFE45C, 0.72f)
+                cv.drawCircle(sx + W * 0.02f, stripY + H * 0.002f, 2.0f * dens, p)
+            }
         }
-        stripX += W * 0.04f
-    }
-    val dotSpacing = W * 0.045f
-    var dx = fmod(-scroll, dotSpacing) - dotSpacing
-    while (dx < W) {
-        p.color = withA(0xFFE45C, 0.72f * phase.cityVisibilityAt(dx / W))
-        cv.drawCircle(dx, stripY + H * 0.002f, 2.0f * dens, p)
-        dx += dotSpacing
+        n++
     }
 }
 
-private fun SceneRenderer.tokyoDrawNeonReflections(cv: Canvas, cfg: Config, phase: TokyoPhases.State) {
+/**
+ * Riflessi neon sull'asfalto bagnato, ancorati al mondo in città.
+ * Il ritaglio qui è solo la fascia dell'asfalto, non la baia.
+ */
+private fun SceneRenderer.tokyoDrawNeonReflections(cv: Canvas, cfg: Config) {
     if (wetness <= 0.03f || lightsOn <= 0.08f) return
     val count = when (cfg.quality) {
         0 -> 18
@@ -1492,22 +1650,32 @@ private fun SceneRenderer.tokyoDrawNeonReflections(cv: Canvas, cfg: Config, phas
     cv.clipRect(0f, asphY, W, edgeY)
     p.style = Paint.Style.FILL
     p.xfermode = Gfx.ADD
-    for (i in 0 until count) {
-        val h = hash(i, 83, 29)
-        val period = W * 1.45f
-        val x = fmod((h % 1000) / 1000f * period - scroll * 0.92f, period) - W * 0.22f
-        val col = TOKYO_SIGN_COLORS[i % TOKYO_SIGN_COLORS.size]
-        val w = W * (0.010f + ((h shr 10) % 10) * 0.0022f)
-        val flicker = 0.72f + 0.28f * sin(lastT * 2.4f + i * 1.9f)
-        val alpha = wetness * lightsOn * flicker * 0.34f * phase.cityVisibilityAt(x / W)
-        // Riflesso verticale sfumato a segmenti, come insegna sull'asfalto bagnato.
-        for (j in 0 until 5) {
-            val yy = asphY + rh * (0.06f + j * 0.18f)
-            val segW = w * (1f - j * 0.10f) * (0.82f + 0.18f * sin(lastT * 3.1f + i + j))
-            p.color = withA(col, alpha * (1f - j * 0.16f))
-            rf.set(x - segW, yy, x + segW, yy + rh * 0.11f)
-            cv.drawRoundRect(rf, rh * 0.05f, rh * 0.05f, p)
+    val stepPh = 1.45f / TokyoPhases.TOKYO_LOOP
+    var drawn = 0
+    var k = 0
+    while (k * stepPh < 1f && drawn < count) {
+        val ph = 0.030f + k * stepPh
+        if (TokyoPhases.zoneAt(ph).isCity) {
+            val x = tokyoScreenX(ph, 0.92f)
+            if (x > -W * 0.05f && x < W + W * 0.05f) {
+                val h = hash(k, 83, 29)
+                val col = TOKYO_SIGN_COLORS[k % TOKYO_SIGN_COLORS.size]
+                val w = W * (0.010f + ((h shr 10) % 10) * 0.0022f)
+                val flicker = 0.72f + 0.28f * sin(lastT * 2.4f + k * 1.9f)
+                val alpha = wetness * lightsOn * flicker * 0.34f
+                // Riflesso verticale sfumato a segmenti, come insegna
+                // sull'asfalto bagnato.
+                for (j in 0 until 5) {
+                    val yy = asphY + rh * (0.06f + j * 0.18f)
+                    val segW = w * (1f - j * 0.10f) * (0.82f + 0.18f * sin(lastT * 3.1f + k + j))
+                    p.color = withA(col, alpha * (1f - j * 0.16f))
+                    rf.set(x - segW, yy, x + segW, yy + rh * 0.11f)
+                    cv.drawRoundRect(rf, rh * 0.05f, rh * 0.05f, p)
+                }
+                drawn++
+            }
         }
+        k++
     }
     p.xfermode = null
     cv.restore()
