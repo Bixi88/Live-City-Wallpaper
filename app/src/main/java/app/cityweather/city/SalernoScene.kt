@@ -188,36 +188,6 @@ private fun SceneRenderer.drawSea(cv: Canvas, yHor: Float) {
     p.shader = null
     p.color = withA(0xFFFFFF, 0.25f * (1f - night))
     cv.drawRect(0f, yHor, W, yHor + 1.5f * dens, p)
-    // Onde sollevate dal vento reale: creste che derivano nella sua direzione,
-    // con schiuma bianca quando il vento supera circa 18 km/h.
-    if (wind.effectiveKmh > 6f) {
-        val rows = 5
-        for (row in 0 until rows) {
-            val k = row / (rows - 1).toFloat()
-            val y = yHor + (yb - yHor) * (0.14f + 0.78f * k)
-            val amp = H * (0.0012f + 0.0032f * wind.strength) * (0.5f + k)
-            val wavelength = W * (0.16f - 0.05f * wind.strength)
-            val foam = ((wind.effectiveKmh - 16f) / 34f).coerceIn(0f, 1f)
-            p.style = Paint.Style.STROKE
-            p.strokeCap = Paint.Cap.ROUND
-            p.strokeWidth = max(1f, (1.1f + 1.5f * foam) * dens)
-            p.color = withA(
-                lerpC(0xDFF4FF, 0xFFFFFF, foam),
-                (0.10f + 0.38f * wind.strength) * (0.45f + 0.55f * k) * (1f - cover * 0.35f)
-            )
-            path.reset()
-            var x = -wavelength
-            var first = true
-            while (x < W + wavelength) {
-                val phase = (x + seaPos * (0.6f + 0.7f * k) + row * W * 0.11f) / wavelength
-                val yy = y + sin(phase * 6.2831855f) * amp
-                if (first) { path.moveTo(x, yy); first = false } else path.lineTo(x, yy)
-                x += W * 0.018f
-            }
-            cv.drawPath(path, p)
-        }
-        p.style = Paint.Style.FILL
-    }
     // luccichii sul mare di giorno
     val spk = (1f - night) * (1f - cover)
     if (spk > 0.05f) {

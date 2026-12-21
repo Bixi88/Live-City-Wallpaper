@@ -3,11 +3,12 @@ package app.cityweather
 import android.app.WallpaperManager
 import android.content.SharedPreferences
 import android.graphics.Canvas
+import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.service.wallpaper.WallpaperService
+import android.view.Choreographer
 import android.view.MotionEvent
+import android.view.Surface
 import android.view.SurfaceHolder
 import app.cityweather.weather.WeatherRepo
 
@@ -18,15 +19,49 @@ class CityWallpaperService : WallpaperService() {
     inner class CityEngine : Engine(), SharedPreferences.OnSharedPreferenceChangeListener {
         private val renderer = SceneRenderer()
         private var cfg: Config = Prefs.load(this@CityWallpaperService)
-        private val handler = Handler(Looper.getMainLooper())
+        private val choreographer = Choreographer.getInstance()
+        private var lastDrawNs = 0L
         private val t0 = System.nanoTime()
         private var visible = false
         private var lastTap = 0L
 
-        private val frame = object : Runnable {
-            override fun run() {
-                drawFrame()
-                if (visible) handler.postDelayed(this, 1000L / cfg.fps.coerceAtLeast(1))
+        // Ciclo agganciato al vsync: il vecchio postDelayed(16 ms) partiva dopo
+        // la fine del disegno e non era allineato allo schermo, quindi i frame
+        // perdevano il vsync e si restava intorno ai 50 fps. Qui si disegna solo
+        // sul vsync, ogni 1/fps secondi (a 120 Hz: un vsync su due per 60 fps).
+        private val frameCb = object : Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
+                if (!visible) return
+                val interval = 1_000_000_000L / cfg.fps.coerceAtLeast(1)
+                if (lastDrawNs == 0L || frameTimeNanos - lastDrawNs >= interval * 9 / 10) {
+                    lastDrawNs = frameTimeNanos
+                    drawFrame(frameTimeNanos)
+                }
+                choreographer.postFrameCallback(this)
+            }
+        }
+
+        private fun startLoop() {
+            choreographer.removeFrameCallback(frameCb)
+            lastDrawNs = 0L
+            choreographer.postFrameCallback(frameCb)
+        }
+
+        private fun stopLoop() {
+            choreographer.removeFrameCallback(frameCb)
+        }
+
+        // Dice al sistema che il contenuto è a fps fissi: su schermi a 120 Hz
+        // sceglie un multiplo esatto (60 fps = un frame ogni 2 refresh).
+        private fun applyFrameRate() {
+            if (Build.VERSION.SDK_INT >= 30) {
+                try {
+                    val sf = surfaceHolder.surface
+                    if (sf != null && sf.isValid) {
+                        sf.setFrameRate(cfg.fps.toFloat(), Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
+                    }
+                } catch (_: Exception) {
+                }
             }
         }
 
@@ -38,32 +73,35 @@ class CityWallpaperService : WallpaperService() {
 
         override fun onDestroy() {
             Prefs.sp(this@CityWallpaperService).unregisterOnSharedPreferenceChangeListener(this)
-            handler.removeCallbacks(frame)
+            stopLoop()
             super.onDestroy()
         }
 
         override fun onSharedPreferenceChanged(sp: SharedPreferences?, key: String?) {
             cfg = Prefs.load(this@CityWallpaperService)
             setTouchEventsEnabled(cfg.touch)
+            applyFrameRate()
         }
 
         override fun onVisibilityChanged(visible: Boolean) {
             this.visible = visible
-            handler.removeCallbacks(frame)
+            stopLoop()
             if (visible) {
                 cfg = Prefs.load(this@CityWallpaperService)
-                handler.post(frame)
+                applyFrameRate()
+                startLoop()
             }
         }
 
         override fun onSurfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
             super.onSurfaceChanged(holder, format, width, height)
+            applyFrameRate()
             if (visible) drawFrame()
         }
 
         override fun onSurfaceDestroyed(holder: SurfaceHolder) {
             visible = false
-            handler.removeCallbacks(frame)
+            stopLoop()
             super.onSurfaceDestroyed(holder)
         }
 
@@ -85,14 +123,14 @@ class CityWallpaperService : WallpaperService() {
             renderer.burst(x, y)
         }
 
-        private fun drawFrame() {
+        private fun drawFrame(nowNs: Long = System.nanoTime()) {
             if (cfg.live) WeatherRepo.refreshIfNeeded(this@CityWallpaperService, cfg)
             val holder = surfaceHolder
             var c: Canvas? = null
             try {
                 c = holder.surface.lockHardwareCanvas()
                 if (c != null) {
-                    val t = (System.nanoTime() - t0) / 1_000_000_000f
+                    val t = (nowNs - t0) / 1_000_000_000f
                     renderer.draw(c, c.width, c.height, t, cfg)
                 }
             } catch (_: Exception) {
