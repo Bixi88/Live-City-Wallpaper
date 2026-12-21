@@ -111,4 +111,50 @@ class TokyoPhasesTest {
             assertTrue(first.isNotEmpty())
         }
     }
+
+    @Test
+    fun seedEdificiSempreNonNegativiEIndiciValidi() {
+        // Regressione crash: rnd.nextInt() può essere negativo e in Kotlin
+        // (seed shr n) % size può dare un indice negativo per gli array di
+        // insegne/colori in TokyoScene (ArrayIndexOutOfBoundsException).
+        // Dimensioni degli array usati in disegno: colori insegna 7,
+        // insegne verticali 12, cartelloni 8, colori distributori 4.
+        val arraySizes = intArrayOf(7, 12, 8, 4)
+        val shifts = intArrayOf(4, 5, 6, 7, 8, 9, 10, 13, 15)
+        for (level in 0..2) {
+            // Sia le liste reali della scena sia una generazione con altro seed.
+            val lists = listOf(
+                TokyoPhases.buildingsFor(level),
+                TokyoPhases.generateLayer(level, 987654L)
+            )
+            for (buildings in lists) {
+                assertTrue(buildings.isNotEmpty())
+                for (b in buildings) {
+                    assertTrue(
+                        "seed negativo al livello $level: ${b.seed}",
+                        b.seed >= 0
+                    )
+                    assertTrue(b.seed % 100 in 0..99)
+                    assertTrue(b.seed % 6 in 0..5)
+                    assertTrue(b.seed % 3 in 0..2)
+                    for (shift in shifts) {
+                        for (size in arraySizes) {
+                            val index = (b.seed shr shift) % size
+                            assertTrue(
+                                "indice $index fuori da 0..${size - 1} " +
+                                    "(livello $level, seed ${b.seed}, shift $shift)",
+                                index in 0 until size
+                            )
+                        }
+                    }
+                    // Bevande del distributore: (seed + r * 4 + c) % 7.
+                    for (r in 0 until 4) {
+                        for (c in 0 until 4) {
+                            assertTrue((b.seed + r * 4 + c) % 7 in 0..6)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

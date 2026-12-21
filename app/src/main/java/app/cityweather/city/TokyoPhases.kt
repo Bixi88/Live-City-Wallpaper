@@ -95,7 +95,9 @@ internal object TokyoPhases {
      * Un edificio del mondo. [centerPh] è la sua posizione fissa nel giro,
      * [width] è in larghezze di schermo, [height] in frazioni dell'altezza
      * dello schermo. [tier] 0..3 sono i tetti urbani, 4 magazzino portuale,
-     * 5 gru del porto (solo in costa).
+     * 5 gru del porto (solo in costa). [seed] è sempre non negativo: in
+     * disegno viene usato con `%` per scegliere insegne e colori, e in
+     * Kotlin il resto di un numero negativo può essere negativo.
      */
     data class Building(
         val centerPh: Float,
@@ -160,7 +162,10 @@ internal object TokyoPhases {
             val centerPh = (x + w * 0.5f) / loopLayer
             val h = heightFor(level, zone, centerPh, rnd)
             val tier = tierFor(zone, rnd)
-            zoneBuildings.add(Building(centerPh, w, h, tier, zone, rnd.nextInt()))
+            // Seed sempre non negativo (bit di segno azzerato): stessa
+            // sequenza casuale e stessa geometria, ma gli indici derivati
+            // con `%` in TokyoScene restano dentro gli array.
+            zoneBuildings.add(Building(centerPh, w, h, tier, zone, rnd.nextInt() and 0x7fffffff))
             // Passo quasi uguale alla larghezza: edifici fitti, piccoli
             // scostamenti fissi alla generazione, mai al disegno.
             x += w * (0.97f + 0.06f * rnd.nextFloat())
