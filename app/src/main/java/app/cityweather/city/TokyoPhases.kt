@@ -94,8 +94,10 @@ internal object TokyoPhases {
     /**
      * Un edificio del mondo. [centerPh] è la sua posizione fissa nel giro,
      * [width] è in larghezze di schermo, [height] in frazioni dell'altezza
-     * dello schermo. [tier] 0..3 sono i tetti urbani, 4 magazzino portuale,
-     * 5 gru del porto (solo in costa). [seed] è sempre non negativo: in
+     * dello schermo. [tier] 0..3 sono i tetti urbani (2 a punta solo nel
+     * quartiere vecchio), in costa 4 magazzino, 5 gru, 6 container,
+     * 7 silos, 8 capannone curvo e 9 ufficio portuale. [seed] è sempre
+     * non negativo: in
      * disegno viene usato con `%` per scegliere insegne e colori, e in
      * Kotlin il resto di un numero negativo può essere negativo.
      */
@@ -161,14 +163,19 @@ internal object TokyoPhases {
             if (x + w > end) break
             val centerPh = (x + w * 0.5f) / loopLayer
             val h = heightFor(level, zone, centerPh, rnd)
-            val tier = tierFor(zone, rnd)
+            val tier = tierFor(zone, centerPh, rnd)
             // Seed sempre non negativo (bit di segno azzerato): stessa
             // sequenza casuale e stessa geometria, ma gli indici derivati
             // con `%` in TokyoScene restano dentro gli array.
             zoneBuildings.add(Building(centerPh, w, h, tier, zone, rnd.nextInt() and 0x7fffffff))
-            // Passo quasi uguale alla larghezza: edifici fitti, piccoli
-            // scostamenti fissi alla generazione, mai al disegno.
-            x += w * (0.97f + 0.06f * rnd.nextFloat())
+            // In città edifici fitti; in costa spazi vuoti irregolari tra
+            // magazzini, container e capannoni, così la transizione non
+            // sembra una fila continua che scende a scaletta.
+            x += if (zone.isCoast) {
+                w * (1.02f + 0.24f * rnd.nextFloat())
+            } else {
+                w * (0.97f + 0.06f * rnd.nextFloat())
+            }
         }
         if (zone.isCoast) enforceCoastProfile(zoneBuildings, zone)
         out.addAll(zoneBuildings)
@@ -176,11 +183,11 @@ internal object TokyoPhases {
 
     private fun widthFor(level: Int, zone: Zone, rnd: java.util.Random): Float {
         val (wMin, wMax) = when {
-            // In costa edifici più stretti: servono abbastanza passi perché
-            // il profilo scenda/salga graduale, senza salti tra vicini.
-            zone.isCoast && level == 0 -> 0.050f to 0.075f
-            zone.isCoast && level == 1 -> 0.055f to 0.080f
-            zone.isCoast -> 0.065f to 0.095f
+            // In costa corpi portuali più larghi e bassi dei palazzi:
+            // magazzini e capannoni non devono sembrare torri tagliate.
+            zone.isCoast && level == 0 -> 0.060f to 0.090f
+            zone.isCoast && level == 1 -> 0.065f to 0.100f
+            zone.isCoast -> 0.080f to 0.120f
             level == 0 -> 0.055f to 0.095f
             level == 1 -> 0.060f to 0.100f
             else -> 0.075f to 0.125f
@@ -241,36 +248,69 @@ internal object TokyoPhases {
         }
         val t = ((centerPh - phA) / (phB - phA)).coerceIn(0f, 1f)
         val profile = from + (to - from) * t
-        // Variazione piccola in costa (il profilo deve restare leggibile),
-        // più libera in Città B.
-        val jitter = if (zone.isCoast) 0.012f else 0.07f
+        // Variazione naturale in costa: la tendenza scende o sale, ma i
+        // singoli corpi portuali non formano gradini regolari.
+        val jitter = if (zone.isCoast) 0.038f else 0.07f
         return max(0.035f, profile + (rnd.nextFloat() - 0.5f) * jitter)
     }
 
     private data class Profile(val from: Float, val to: Float, val phA: Float, val phB: Float)
 
-    private fun tierFor(zone: Zone, rnd: java.util.Random): Int =
-        if (zone.isCoast) {
-            // Magazzini e qualche gru del porto, niente tetti urbani.
-            if (rnd.nextInt(4) == 0) 5 else 4
-        } else {
-            rnd.nextInt(4)
+    private fun tierFor(zone: Zone, centerPh: Float, rnd: java.util.Random): Int {
+        if (!zone.isCoast) {
+            // Tetti a punta solo nel quartiere vecchio e non sempre:
+            // Shinjuku, Akihabara e Città B restano tetti piani/variati.
+            return if (zone == Zone.OLD_TOWN && rnd.nextInt(3) == 0) {
+                2
+            } else {
+                when (rnd.nextInt(3)) {
+                    0 -> 0
+                    1 -> 1
+                    else -> 3
+                }
+            }
         }
+        // Porto vero, non palazzi appuntiti: vicino alla città uffici e
+        // magazzini, verso l'acqua container, silos, capannoni e gru.
+        // t va da 0 lato città a 1 lato mare in entrambe le coste.
+        val t = if (zone == Zone.COAST_OUT) {
+            (centerPh - OLD_TOWN_END) / (COAST_OUT_END - OLD_TOWN_END)
+        } else {
+            1f - (centerPh - SEA_END) / (COAST_IN_END - SEA_END)
+        }.coerceIn(0f, 1f)
+        val roll = rnd.nextInt(100)
+        return when {
+            t < 0.30f && roll < 42 -> 9 // ufficio portuale basso
+            t < 0.55f && roll < 58 -> 4 // magazzino a shed
+            roll < 24 -> 6 // container impilati
+            roll < 44 -> 8 // capannone con tetto curvo
+            roll < 62 -> 7 // silos cilindrici
+            roll < 78 -> 4 // magazzino
+            else -> 5 // gru
+        }
+    }
 
     /**
-     * Rende le altezze di costa monotone (scendono in uscita, salgono in
-     * entrata) senza salti oltre 0.04 H tra vicini. Lavora solo alla
-     * generazione: al disegno le altezze sono già fisse.
+     * Tiene leggibile la tendenza della costa senza imporre una scaletta
+     * monotona: sono permesse piccole risalite locali, ma non salti bruschi
+     * tra vicini. Lavora solo alla generazione: al disegno le altezze sono
+     * già fisse nel mondo.
      */
     private fun enforceCoastProfile(buildings: ArrayList<Building>, zone: Zone) {
         for (i in 1 until buildings.size) {
             val prev = buildings[i - 1].height
             var h = buildings[i].height
+            // Inviluppo morbido della tendenza: in uscita niente torri
+            // tardive, in entrata niente palazzi alti appena usciti dal mare.
+            val t = i.toFloat() / max(1, buildings.size - 1)
             h = if (zone == Zone.COAST_OUT) {
-                min(h, prev - 0.004f).coerceAtLeast(prev - 0.035f)
+                min(h, 0.20f - 0.115f * t)
             } else {
-                max(h, prev + 0.004f).coerceAtMost(prev + 0.035f)
+                min(h, 0.085f + 0.125f * t)
             }
+            // Poi limita il salto rispetto al vicino, lasciando la
+            // variazione naturale senza scalini bruschi.
+            h = h.coerceIn(prev - 0.040f, prev + 0.040f)
             h = max(0.035f, h)
             if (h != buildings[i].height) {
                 buildings[i] = buildings[i].copy(height = h)

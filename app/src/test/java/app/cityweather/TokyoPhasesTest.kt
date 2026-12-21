@@ -57,34 +57,50 @@ class TokyoPhasesTest {
     }
 
     @Test
-    fun altezzeCostaMonotoneSenzaSalti() {
+    fun costaConTendenzaNaturaleSenzaScalettaNePunte() {
         for (level in 0..2) {
             val buildings = TokyoPhases.buildingsFor(level)
             val out = buildings.filter { it.zone == TokyoPhases.Zone.COAST_OUT }
             val into = buildings.filter { it.zone == TokyoPhases.Zone.COAST_IN }
             assertTrue("costa uscita vuota al livello $level", out.size >= 3)
             assertTrue("costa entrata vuota al livello $level", into.size >= 3)
-            // Uscita: le altezze scendono in modo monotono.
-            for (i in 1 until out.size) {
-                assertTrue(
-                    "costa uscita non monotona al livello $level: ${out[i - 1].height} -> ${out[i].height}",
-                    out[i].height <= out[i - 1].height
-                )
-                assertTrue(
-                    "salto in costa uscita al livello $level",
-                    abs(out[i].height - out[i - 1].height) <= 0.04f
-                )
+            // Niente salti bruschi, ma piccole variazioni locali ammesse:
+            // la transizione è portuale e naturale, non una scaletta.
+            for (coast in listOf(out, into)) {
+                for (i in 1 until coast.size) {
+                    assertTrue(
+                        "salto in costa al livello $level",
+                        abs(coast[i].height - coast[i - 1].height) <= 0.045f
+                    )
+                }
+                // In costa solo corpi portuali, mai tetti a punta urbani.
+                for (b in coast) {
+                    assertTrue(
+                        "tier non portuale in costa al livello $level: ${b.tier}",
+                        b.tier in 4..9
+                    )
+                }
             }
-            // Entrata: le altezze salgono in modo monotono.
-            for (i in 1 until into.size) {
-                assertTrue(
-                    "costa entrata non monotona al livello $level: ${into[i - 1].height} -> ${into[i].height}",
-                    into[i].height >= into[i - 1].height
-                )
-                assertTrue(
-                    "salto in costa entrata al livello $level",
-                    abs(into[i].height - into[i - 1].height) <= 0.04f
-                )
+            // Tendenza generale: uscita più alta all'inizio che alla fine,
+            // entrata più bassa all'inizio che alla fine.
+            assertTrue(
+                "costa uscita senza tendenza a scendere al livello $level",
+                out.first().height > out.last().height
+            )
+            assertTrue(
+                "costa entrata senza tendenza a salire al livello $level",
+                into.last().height > into.first().height
+            )
+            // Varietà portuale complessiva tra le due coste del livello.
+            val tiers = (out + into).map { it.tier }.toSet()
+            assertTrue("poca varietà portuale al livello $level: $tiers", tiers.size >= 3)
+        }
+        // Tetti a punta solo nel quartiere vecchio.
+        for (level in 0..2) {
+            for (b in TokyoPhases.buildingsFor(level)) {
+                if (b.tier == 2) {
+                    assertEquals(TokyoPhases.Zone.OLD_TOWN, b.zone)
+                }
             }
         }
     }
