@@ -7,12 +7,14 @@ Live wallpaper Android: skyline animata che segue ora e meteo reali di una citt�
 
 - **Dubai** — grattacieli, neon, ruota panoramica e ferrovia sopraelevata.
 - **Salerno** — lungomare, mare, molo, Castello di Arechi, Duomo e Luci d'Artista.
-- **Tokyo** — Fuji, skyline neon, Tokyo Tower, Skytree, Rainbow Bridge,
-  vicoli con lanterne e distributori, treno sopraelevato, taxi e bus,
-  Senso-ji e porto con vulcano e galeone. Di sera le insegne si accendono,
-  le scie di luce attraversano la strada e, con l'asfalto bagnato, i neon
-  si riflettono in verticale. In stagione compaiono sakura, hanabi estivi,
-  lanterne di Capodanno, illuminazioni invernali e foglie rosse autunnali.
+- **Tokyo** — Fuji, skyline neon, Tokyo Tower, Skytree, vicoli con
+  lanterne e distributori, treno sopraelevato e Senso-ji. Il giro alterna
+  città e baia: i grattacieli finiscono, si apre l'acqua con Rainbow Bridge,
+  isola, vulcano, galeone, castello e faro illuminati, poi la città rientra.
+  Sulla strada resta solo l'auto scelta, senza taxi o bus. Di sera le
+  insegne neon si accendono e, con l'asfalto bagnato, si riflettono in
+  verticale. In stagione compaiono sakura, hanabi estivi, lanterne di
+  Capodanno, illuminazioni invernali e foglie rosse autunnali.
 
 ## Meteo
 
@@ -51,7 +53,8 @@ resto è diviso in moduli con responsabilità precise:
   pozzanghere ed eventi stagionali.
 - `app/cityweather/city/` — temi città (`CityTheme`, registro `CityThemes`)
   e disegno specifico di Dubai (`DubaiScene`), Salerno (`SalernoScene`) e
-  Tokyo (`TokyoScene`, con il calendario stagionale in `TokyoEvents`).
+  Tokyo (`TokyoScene`, con calendario stagionale in `TokyoEvents` e fasi
+  città/baia in `TokyoPhases`).
 - `app/cityweather/weather/` — condizioni meteo, vento, traduzione dei
   codici WMO (`WeatherMapping`) e scaricamento da Open-Meteo (`WeatherRepo`).
 - `app/cityweather/effects/` — precipitazioni e nebbia, fase e disegno della
