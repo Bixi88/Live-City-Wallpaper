@@ -376,7 +376,7 @@ private fun SceneRenderer.tokyoDrawLayer(
 
     for (i in list.indices) {
         val b = list[i]
-        if (level == 2 && abs(b.centerPh - 0.39f) * 8.8f < 0.40f + b.width * 0.5f) continue
+        if (level == 2 && abs(b.centerPh - 0.39f) * 8.8f < 0.48f + b.width * 0.5f) continue
         val bw = b.width * W
         val px = tokyoScreenX(b.centerPh, f) - bw * 0.5f
         if (px > W || px + bw < 0f) continue
@@ -396,7 +396,7 @@ private fun SceneRenderer.tokyoDrawLayer(
         tokyoRect(cv, px + bw * 0.76f, y0, bw * 0.24f, bottom - y0, darkSide)
         tokyoRect(cv, px, y0, bw, max(1.5f, 2f * dens), roofCol, 0.75f)
 
-        // Tetti, antenne, serbatoi; in costa magazzini e gru del porto.
+        // Tetti, antenne, serbatoi; in costa magazzini.
         when (b.tier) {
             0 -> {
                 tokyoRect(cv, px + bw * 0.14f, y0 - H * 0.010f, bw * 0.72f, H * 0.010f, col)
@@ -484,23 +484,7 @@ private fun SceneRenderer.tokyoDrawLayer(
                 tokyoRect(cv, px + bw * 0.10f, y0 + bh * 0.22f, bw * 0.80f, bh * 0.24f, 0xFFE2A3, 0.22f + 0.58f * lightsOn)
                 tokyoRect(cv, px + bw * 0.42f, bottom - bh * 0.42f, bw * 0.16f, bh * 0.42f, shade(col, 0.58f), 0.94f)
             }
-            else -> {
-                // Gru del porto: montante, braccio e cavo con carico.
-                val mastX = px + bw * 0.30f
-                val topY = y0 - H * 0.085f
-                val craneCol = lerpC(0x8A4A3A, 0x5E3A44, night)
-                tokyoLine(cv, mastX, bottom, mastX, topY, craneCol, 0.97f, 4f)
-                tokyoLine(cv, mastX, topY, px + bw * 0.95f, topY + H * 0.012f, craneCol, 0.97f, 3.4f)
-                tokyoLine(cv, mastX, topY, px + bw * 0.05f, topY + H * 0.020f, craneCol, 0.90f, 2.6f)
-                tokyoLine(cv, mastX, topY + H * 0.030f, px + bw * 0.80f, topY + H * 0.010f, craneCol, 0.70f, 1.6f)
-                val hookX = px + bw * 0.78f
-                tokyoLine(cv, hookX, topY + H * 0.010f, hookX, y0 - H * 0.018f, craneCol, 0.85f, 1.6f)
-                tokyoRect(cv, hookX - bw * 0.10f, y0 - H * 0.018f, bw * 0.20f, H * 0.018f, shade(craneCol, 1.15f), 0.95f)
-                if (night > 0.1f) {
-                    p.color = withA(0xFF3B30, night * (0.55f + 0.45f * sin(lastT * 2.2f + i)))
-                    cv.drawCircle(mastX, topY - H * 0.006f, 2.6f * dens, p)
-                }
-            }
+            else -> {}
         }
         if (wx == Weather.SNOW) {
             tokyoRect(cv, px, y0 - H * 0.002f, bw, H * 0.004f, 0xFFFFFF, 0.55f * wi)
@@ -907,12 +891,12 @@ private fun SceneRenderer.tokyoHozoRoof(cv: Canvas, l: Float, r: Float, top: Flo
 
 /** Hozomon del Senso-ji con pagoda a cinque piani. */
 private fun SceneRenderer.tokyoDrawSensoji(cv: Canvas, state: TokyoSeasonalState) {
-    val w = W * 0.54f
+    val w = W * 0.74f
     // Ancorato al mondo nel quartiere vecchio (ph 0.39), livello near.
     val x = tokyoScreenX(0.39f, TokyoPhases.NEAR_F) - w * 0.5f
     if (x > W + W * 0.18f || x + w < -W * 0.18f) return
     val base = baseY + H * 0.012f
-    val gh = H * 0.215f
+    val gh = W * 0.39f
     val gy = base - gh
     val gx = x + w * 0.31f
     val gw = w * 0.67f
@@ -924,17 +908,17 @@ private fun SceneRenderer.tokyoDrawSensoji(cv: Canvas, state: TokyoSeasonalState
     }
 
     // Recinto del tempio: muro chiaro con tegole e selciato.
-    val wl = x - W * 0.16f
-    val ww = w + W * 0.32f
+    val wl = x - W * 0.12f
+    val ww = w + W * 0.24f
     tokyoRect(cv, wl, base - H * 0.048f, ww, H * 0.048f, lerpC(0xE6DCC6, 0x6E6470, night))
     tokyoRect(cv, wl, base - H * 0.056f, ww, H * 0.010f, roof)
     tokyoRect(cv, wl, base - H * 0.012f, ww, H * 0.020f, lerpC(0xA8A095, 0x454052, night))
 
     // Pagoda.
-    val pc = x + w * 0.14f
+    val pc = x + w * 0.11f
     val pw = w * 0.29f
-    val ph = H * 0.30f
-    tokyoRect(cv, pc - pw * 0.26f, base - ph * 0.90f, pw * 0.52f, ph * 0.90f, shade(red, 0.85f))
+    val ph = W * 0.62f
+    tokyoRect(cv, pc - pw * 0.21f, base - ph * 0.90f, pw * 0.42f, ph * 0.90f, shade(red, 0.85f))
     for (i in 0 until 5) {
         val rw = pw * (1.0f - i * 0.085f)
         val ry = base - ph * (0.30f + i * 0.155f)
