@@ -231,13 +231,13 @@ internal fun SceneRenderer.drawTokyo(cv: Canvas, cfg: Config) {
     drawHaze(cv)
     tokyoDrawIsland(cv, seaX, baseY - H * 0.175f, baseY + H * 0.012f)
     tokyoDrawLayer(cv, cfg, 1, layerCol(0x69739B, 0x252C5C, 0.18f))
-    tokyoDrawSensoji(cv, state)
     tokyoDrawLayer(cv, cfg, 2, layerCol(0x4B527A, 0x1D2450, 0.08f))
 
     // Ferrovia e treno solo in città: finiscono alla costa e ricominciano
     // al rientro, decisi in coordinate del mondo.
     tokyoDrawRail(cv)
     tokyoDrawTrain(cv)
+    tokyoDrawSensoji(cv, state)
     tokyoDrawCherryRow(cv)
     tokyoDrawStreetFurniture(cv, cfg, state)
     tokyoDrawWaterfront(cv)
@@ -376,6 +376,7 @@ private fun SceneRenderer.tokyoDrawLayer(
 
     for (i in list.indices) {
         val b = list[i]
+        if (level == 2 && abs(b.centerPh - 0.39f) * 8.8f < 0.40f + b.width * 0.5f) continue
         val bw = b.width * W
         val px = tokyoScreenX(b.centerPh, f) - bw * 0.5f
         if (px > W || px + bw < 0f) continue
@@ -909,7 +910,7 @@ private fun SceneRenderer.tokyoDrawSensoji(cv: Canvas, state: TokyoSeasonalState
     val w = W * 0.54f
     // Ancorato al mondo nel quartiere vecchio (ph 0.39), livello near.
     val x = tokyoScreenX(0.39f, TokyoPhases.NEAR_F) - w * 0.5f
-    if (x > W || x + w < 0f) return
+    if (x > W + W * 0.18f || x + w < -W * 0.18f) return
     val base = baseY + H * 0.012f
     val gh = H * 0.215f
     val gy = base - gh
@@ -921,6 +922,13 @@ private fun SceneRenderer.tokyoDrawSensoji(cv: Canvas, state: TokyoSeasonalState
     if (state.hatsumode && night > 0.08f) {
         tokyoSoftGlow(cv, x + w * 0.5f, gy + gh * 0.5f, w * 0.68f, 0xFFC857, 0.30f * night)
     }
+
+    // Recinto del tempio: muro chiaro con tegole e selciato.
+    val wl = x - W * 0.16f
+    val ww = w + W * 0.32f
+    tokyoRect(cv, wl, base - H * 0.048f, ww, H * 0.048f, lerpC(0xE6DCC6, 0x6E6470, night))
+    tokyoRect(cv, wl, base - H * 0.056f, ww, H * 0.010f, roof)
+    tokyoRect(cv, wl, base - H * 0.012f, ww, H * 0.020f, lerpC(0xA8A095, 0x454052, night))
 
     // Pagoda.
     val pc = x + w * 0.14f
@@ -1333,10 +1341,6 @@ private fun SceneRenderer.tokyoDrawIsland(cv: Canvas, cx: Float, horizon: Float,
     p.color = op(landDark)
     cv.drawPath(path, p)
     tokyoDrawLighthouse(cv, cx + w * 0.52f, waterY - H * 0.020f)
-    // Pochi ciliegi sulle colline, vicino a castello e faro.
-    tokyoDrawCherry(cv, cx + w * 0.07f, waterY - H * 0.052f, W * 0.085f, 0)
-    tokyoDrawCherry(cv, cx + w * 0.33f, waterY - H * 0.040f, W * 0.075f, 1)
-    tokyoDrawCherry(cv, cx + w * 0.45f, waterY - H * 0.020f, W * 0.065f, 2)
     // Molo in acqua e galeone ormeggiato davanti, non sul prato.
     tokyoRect(cv, cx - w * 0.02f, waterY + H * 0.010f, w * 0.34f, H * 0.008f, lerpC(0x8A6A52, 0x4E3A44, night), 0.95f)
     for (i in 0 until 4) {
@@ -1711,14 +1715,14 @@ private fun SceneRenderer.tokyoDrawStreetFurniture(
     while (k * poleStepPh < 1f) {
         val ph = 0.015f + k * poleStepPh
         val nextPh = ph + poleStepPh
-        if (TokyoPhases.zoneAt(ph).isCity) {
+        if (TokyoPhases.zoneAt(ph).isCity && abs(ph - 0.39f) > 0.045f) {
             val x = tokyoScreenX(ph, f)
             if (x > -W * 0.10f && x < W + W * 0.10f) {
                 tokyoLine(cv, x, roadY, x, poleTop, lerpC(0x4A4038, 0x232336, night), 0.96f, 4f)
                 tokyoLine(cv, x - W * 0.055f, poleTop + H * 0.018f, x + W * 0.055f, poleTop + H * 0.018f, 0x2E2A32, 0.92f, 3f)
                 tokyoLine(cv, x - W * 0.042f, poleTop + H * 0.045f, x + W * 0.042f, poleTop + H * 0.045f, 0x2E2A32, 0.88f, 2.4f)
                 // Fili solo verso il palo successivo se anche lui è in città.
-                if (cfg.quality < 2 && TokyoPhases.zoneAt(nextPh).isCity) {
+                if (cfg.quality < 2 && TokyoPhases.zoneAt(nextPh).isCity && abs(nextPh - 0.39f) > 0.045f) {
                     val nextX = tokyoScreenX(nextPh, f)
                     if (nextX > x && nextX < W + W * 0.85f) {
                         for (j in 0 until 3) {
@@ -1744,7 +1748,7 @@ private fun SceneRenderer.tokyoDrawStreetFurniture(
     k = 0
     while (k * signalStepPh < 1f) {
         val ph = 0.045f + k * signalStepPh
-        if (TokyoPhases.zoneAt(ph).isCity) {
+        if (TokyoPhases.zoneAt(ph).isCity && abs(ph - 0.39f) > 0.045f) {
             val x = tokyoScreenX(ph, f)
             if (x > -W * 0.14f && x < W + W * 0.05f) {
                 val headY = roadY - H * 0.148f
@@ -1777,7 +1781,7 @@ private fun SceneRenderer.tokyoDrawStreetFurniture(
     while (k * stationStepPh < 1f) {
         val ph = 0.10f + k * stationStepPh
         val w = W * 0.150f
-        if (TokyoPhases.zoneAt(ph).isCity) {
+        if (TokyoPhases.zoneAt(ph).isCity && abs(ph - 0.39f) > 0.045f) {
             val x = tokyoScreenX(ph, f) - w * 0.5f
             if (x > -w && x < W) {
                 val signY = roadY - H * 0.064f
@@ -1819,6 +1823,8 @@ private fun SceneRenderer.tokyoDrawStreetFurniture(
 }
 
 private fun SceneRenderer.tokyoDrawTree(cv: Canvas, x: Float, state: TokyoSeasonalState, seed: Int) {
+    // D'inverno sarebbero spogli: non si disegnano.
+    if (!state.sakura && !state.autumnLeaves && (calMonth == 12 || calMonth <= 2)) return
     val base = roadY + H * 0.004f
     val trunkH = H * 0.105f
     val topY = base - trunkH

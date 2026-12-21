@@ -3,15 +3,15 @@ package app.cityweather.city
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
-import app.cityweather.Gfx.lerpC
 import app.cityweather.Gfx.withA
 import app.cityweather.SceneRenderer
+import kotlin.math.abs
 
 // Ciliegi sempre in fiore: indipendenti dalla stagione.
 // Posizioni (ph): rari a Shinjuku/Akihabara, fitti a Hozomon e sul lungomare.
 private val SAKURA_PH = floatArrayOf(
-    0.045f, 0.155f, 0.235f, 0.295f, 0.335f, 0.355f, 0.371f,
-    0.408f, 0.422f, 0.435f, 0.447f, 0.461f, 0.475f, 0.489f, 0.499f
+    0.045f, 0.155f, 0.235f, 0.295f, 0.335f, 0.357f,
+    0.423f, 0.435f, 0.447f, 0.461f, 0.475f, 0.489f, 0.499f
 )
 private const val SAKURA_BW = 560
 private const val SAKURA_BH = 420
@@ -76,28 +76,13 @@ internal fun SceneRenderer.tokyoDrawCherryRow(cv: Canvas) {
         val x = tokyoScreenX(ph, 0.30f)
         val coast = ph >= TokyoPhases.OLD_TOWN_END
         val dense = ph > 0.32f
-        val w = W * (if (coast) 0.30f else if (dense) 0.36f else 0.28f)
+        // Vicino al tempio chiome piccole, solo ai lati.
+        val w = W * (if (abs(ph - 0.39f) < 0.04f) 0.22f else if (coast) 0.30f else if (dense) 0.36f else 0.28f)
         if (x < -w || x > W + w) continue
-        val v = i % 3
-        if (coast) {
-            val bank = baseY - H * 0.045f
-            // Riflesso: stessa chioma capovolta e schiacciata sull'acqua.
-            cv.save()
-            cv.scale(1f, -0.42f, x, bank)
-            tokyoDrawCherry(cv, x, bank, w, v)
-            cv.restore()
-            p.shader = null
-            p.color = withA(lerpC(0x3E6A48, 0x1E3438, night), 1f)
-            rf.set(x - W * 0.10f, bank - H * 0.004f, x + W * 0.10f, bank + H * 0.005f)
-            cv.drawOval(rf, p)
-            tokyoDrawCherry(cv, x, bank, w, v)
-        } else {
-            tokyoDrawCherry(cv, x, roadY + H * 0.004f, w, v)
-        }
+        tokyoDrawCherry(cv, x, roadY + H * 0.004f, w, i % 3)
         if (dense && night > 0.06f) {
-            val base = if (coast) baseY - H * 0.045f else roadY
-            tokyoSoftGlow(cv, x, base - w * 0.22f, w * 0.48f, 0xFFB0D0, 0.22f * night)
-            tokyoSoftGlow(cv, x, base, w * 0.20f, 0xFFE0B0, 0.35f * night)
+            tokyoSoftGlow(cv, x, roadY - w * 0.22f, w * 0.48f, 0xFFB0D0, 0.22f * night)
+            tokyoSoftGlow(cv, x, roadY, w * 0.20f, 0xFFE0B0, 0.35f * night)
         }
     }
 }
