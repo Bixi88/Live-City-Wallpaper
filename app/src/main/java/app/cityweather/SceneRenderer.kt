@@ -145,6 +145,43 @@ class SceneRenderer {
 
     // movimento
     internal var lastT = 0f
+
+    // Contatore FPS: frame realmente disegnati, misurati su finestre di 0,5 s.
+    private var fpsWindowStart = 0f
+    private var fpsFrames = 0
+    private var fpsText = "-- FPS"
+    private val fpsPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    private fun drawFpsCounter(cv: Canvas, t: Float) {
+        fpsFrames++
+        val elapsed = t - fpsWindowStart
+        if (elapsed < 0f || elapsed > 5f) {
+            fpsWindowStart = t
+            fpsFrames = 0
+        } else if (elapsed >= 0.5f) {
+            fpsText = "${Math.round(fpsFrames / elapsed)} FPS"
+            fpsWindowStart = t
+            fpsFrames = 0
+        }
+        val fp = fpsPaint
+        fp.textSize = 34f * dens
+        fp.typeface = android.graphics.Typeface.MONOSPACE
+        fp.isFakeBoldText = true
+        val tw = fp.measureText(fpsText)
+        val padX = 16f * dens
+        val padY = 9f * dens
+        val right = W - 28f * dens
+        val baseline = 128f * dens
+        fp.style = Paint.Style.FILL
+        fp.color = 0x99000000.toInt()
+        cv.drawRoundRect(
+            right - tw - padX, baseline - fp.textSize - padY + 4f * dens,
+            right + padX, baseline + padY,
+            12f * dens, 12f * dens, fp
+        )
+        fp.color = 0xFF7CFF6B.toInt()
+        cv.drawText(fpsText, right - tw, baseline, fp)
+    }
     internal var scroll = 0f
     internal var speedCur = 0f
     internal var windPos = 0f
@@ -419,6 +456,7 @@ class SceneRenderer {
         drawPrecipitation(cv, r.thunder)
         drawFog(cv, foreground = true)
         drawBursts(cv)
+        if (cfg.showFps) drawFpsCounter(cv, t)
     }
 
 

@@ -26,6 +26,7 @@ data class Config(
     val fps: Int,
     val quality: Int,
     val touch: Boolean,
+    val showFps: Boolean,      // contatore fps in alto a destra
     val scene: Int,
     val ferris: Boolean,
     val city: Int,
@@ -85,6 +86,7 @@ object Prefs {
             fps = if (p.getInt("fps", 30) >= 45) 60 else 30,
             quality = p.getInt("quality", 1).coerceIn(0, 2),
             touch = p.getBoolean("touch", true),
+            showFps = p.getBoolean("showFps", false),
             scene = p.getInt("scene", -1).coerceIn(-1, Scenes.NAMES.size - 1),
             ferris = p.getBoolean("ferris", true),
             city = CityThemes.byId(p.getInt("cityId", 0)).id,

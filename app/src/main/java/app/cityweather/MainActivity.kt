@@ -597,6 +597,10 @@ class MainActivity : Activity() {
         toggle(ex, "Tocco interattivo (fuochi d'artificio)", c.touch) { v ->
             put { putBoolean("touch", v) }
         }
+        toggle(ex, "Mostra contatore FPS", c.showFps) { v ->
+            put { putBoolean("showFps", v) }
+            render()
+        }
         label(ex, "Il frame rate scende da solo con 'Risparmio' e il disegno si ferma quando lo sfondo non è visibile.")
 
         val up = card("Aggiornamenti")
