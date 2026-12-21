@@ -376,7 +376,7 @@ private fun SceneRenderer.tokyoDrawLayer(
 
     for (i in list.indices) {
         val b = list[i]
-        if (level == 2 && abs(b.centerPh - 0.39f) * 8.8f < 0.48f + b.width * 0.5f) continue
+        if (level == 2 && abs(b.centerPh - 0.39f) * 8.8f < 0.40f + b.width * 0.5f) continue
         val bw = b.width * W
         val px = tokyoScreenX(b.centerPh, f) - bw * 0.5f
         if (px > W || px + bw < 0f) continue
@@ -891,12 +891,12 @@ private fun SceneRenderer.tokyoHozoRoof(cv: Canvas, l: Float, r: Float, top: Flo
 
 /** Hozomon del Senso-ji con pagoda a cinque piani. */
 private fun SceneRenderer.tokyoDrawSensoji(cv: Canvas, state: TokyoSeasonalState) {
-    val w = W * 0.74f
+    val w = W * 0.59f
     // Ancorato al mondo nel quartiere vecchio (ph 0.39), livello near.
     val x = tokyoScreenX(0.39f, TokyoPhases.NEAR_F) - w * 0.5f
     if (x > W + W * 0.18f || x + w < -W * 0.18f) return
     val base = baseY + H * 0.012f
-    val gh = W * 0.39f
+    val gh = W * 0.312f
     val gy = base - gh
     val gx = x + w * 0.31f
     val gw = w * 0.67f
@@ -917,7 +917,7 @@ private fun SceneRenderer.tokyoDrawSensoji(cv: Canvas, state: TokyoSeasonalState
     // Pagoda.
     val pc = x + w * 0.11f
     val pw = w * 0.29f
-    val ph = W * 0.62f
+    val ph = W * 0.50f
     tokyoRect(cv, pc - pw * 0.21f, base - ph * 0.90f, pw * 0.42f, ph * 0.90f, shade(red, 0.85f))
     for (i in 0 until 5) {
         val rw = pw * (1.0f - i * 0.085f)

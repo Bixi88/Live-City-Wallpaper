@@ -10,8 +10,8 @@ import kotlin.math.abs
 // Ciliegi sempre in fiore: indipendenti dalla stagione.
 // Posizioni (ph): rari a Shinjuku/Akihabara, fitti a Hozomon e sul lungomare.
 private val SAKURA_PH = floatArrayOf(
-    0.045f, 0.155f, 0.235f, 0.295f, 0.335f, 0.350f,
-    0.430f, 0.435f, 0.447f, 0.461f, 0.475f, 0.489f, 0.499f
+    0.045f, 0.155f, 0.235f, 0.295f, 0.335f, 0.356f,
+    0.424f, 0.435f, 0.447f, 0.461f, 0.475f, 0.489f, 0.499f
 )
 private const val SAKURA_BW = 560
 private const val SAKURA_BH = 420
