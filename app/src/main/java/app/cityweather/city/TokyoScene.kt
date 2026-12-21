@@ -3,7 +3,6 @@ package app.cityweather.city
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.RadialGradient
 import android.graphics.Shader
 import app.cityweather.Config
 import app.cityweather.Gfx
@@ -82,6 +81,17 @@ private fun SceneRenderer.tokyoState(): TokyoSeasonalState {
 // Larghezza del testo di ogni cartellone per 1 px di corpo, calcolata una volta.
 private val tokyoBillboardEms = FloatArray(TOKYO_BILLBOARDS.size) { -1f }
 
+/**
+ * Arrotonda per difetto la dimensione del testo a gradini di 2 px: le
+ * insegne hanno così poche dimensioni diverse e la cache dei glifi
+ * (kanji in grassetto) si riempie una volta sola, invece di rasterizzare
+ * di nuovo ogni volta che entra una insegna nuova.
+ */
+private fun SceneRenderer.tokyoQSize(v: Float): Float {
+    val q = 2f * dens
+    return max(q, kotlin.math.floor(v / q) * q)
+}
+
 private fun SceneRenderer.tokyoBillboardEm(idx: Int): Float {
     var em = tokyoBillboardEms[idx]
     if (em < 0f) {
@@ -153,17 +163,26 @@ private fun SceneRenderer.tokyoLine(
  */
 private fun SceneRenderer.tokyoSoftGlow(cv: Canvas, cx: Float, cy: Float, r: Float, col: Int, alpha: Float) {
     if (alpha <= 0.01f || r <= 1f) return
+    // Tinta quantizzata a 4 bit per canale: poche varianti, cache limitata.
+    val key = col and 0xF0F0F0
+    var cf = glowFilters[key]
+    if (cf == null) {
+        if (glowFilters.size > 48) glowFilters.clear()
+        cf = android.graphics.LightingColorFilter(0x000000, key or 0x080808)
+        glowFilters[key] = cf
+    }
+    glowMatrix.setScale(r, r)
+    glowMatrix.postTranslate(cx, cy)
+    glowShader.setLocalMatrix(glowMatrix)
     p.style = Paint.Style.FILL
-    p.color = op(0xFFFFFF)
-    p.shader = RadialGradient(
-        cx, cy, r,
-        intArrayOf(withA(col, alpha), withA(col, alpha * 0.32f), withA(col, 0f)),
-        floatArrayOf(0f, 0.38f, 1f),
-        Shader.TileMode.CLAMP
-    )
+    p.color = 0xFFFFFFFF.toInt()
+    p.alpha = (alpha.coerceIn(0f, 1f) * 255f).toInt()
+    p.shader = glowShader
+    p.colorFilter = cf
     p.xfermode = Gfx.ADD
     cv.drawCircle(cx, cy, r, p)
     p.xfermode = null
+    p.colorFilter = null
     p.shader = null
 }
 
@@ -598,7 +617,7 @@ private fun SceneRenderer.tokyoDrawBuildingSigns(
         p.textAlign = Paint.Align.CENTER
         p.isFakeBoldText = true
         p.isSubpixelText = true
-        p.textSize = min(signW * 0.68f, signH / (chars.size + 0.45f))
+        p.textSize = tokyoQSize(min(signW * 0.68f, signH / (chars.size + 0.45f)))
         p.color = withA(textCol, (0.72f + 0.28f * evening * flicker))
         val startY = signY + signH * 0.5f - (chars.size - 1) * p.textSize * 0.58f + p.textSize * 0.36f
         for (j in chars.indices) {
@@ -634,7 +653,7 @@ private fun SceneRenderer.tokyoDrawBuildingSigns(
             p.textAlign = Paint.Align.CENTER
             p.isFakeBoldText = true
             p.isSubpixelText = true
-            p.textSize = fit
+            p.textSize = tokyoQSize(fit)
             p.color = withA(lerpC(shade(boardNeon, 0.70f), boardNeon, evening), (0.72f + 0.28f * evening * flicker))
             cv.drawText(
                 TOKYO_BILLBOARDS[label],
@@ -733,7 +752,7 @@ private fun SceneRenderer.tokyoDrawStorefront(cv: Canvas, cfg: Config, px: Float
             if (shopFit >= 4f * dens) {
                 p.isFakeBoldText = true
                 p.isSubpixelText = true
-                p.textSize = shopFit
+                p.textSize = tokyoQSize(shopFit)
                 p.color = withA(
                     lerpC(shade(neon, 0.7f), neon, min(1f, night * 1.7f)),
                     (0.72f + 0.28f * min(1f, night * 1.7f))

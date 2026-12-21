@@ -170,6 +170,16 @@ class SceneRenderer {
     internal var q = 1f
     internal var mood = 0
     internal var top = 0
+    // Cache per gli aloni morbidi di Tokyo: un solo gradiente unitario e un
+    // filtro colore per tinta, così nel disegno non si alloca nulla.
+    internal val glowShader = android.graphics.RadialGradient(
+        0f, 0f, 1f,
+        intArrayOf(0xFFFFFFFF.toInt(), 0x52FFFFFF, 0x00FFFFFF),
+        floatArrayOf(0f, 0.38f, 1f),
+        android.graphics.Shader.TileMode.CLAMP
+    )
+    internal val glowMatrix = android.graphics.Matrix()
+    internal val glowFilters = HashMap<Int, android.graphics.LightingColorFilter>()
     internal var bot = 0
     internal var wx = 0
     internal var wi = 0f
