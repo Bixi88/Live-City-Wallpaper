@@ -548,8 +548,10 @@ class MainActivity : Activity() {
             render()
         }
 
-        toggle(sc, "Ruota panoramica", c.ferris) { v ->
-            put { putBoolean("ferris", v) }
+        if (c.theme != app.cityweather.city.TokyoTheme) {
+            toggle(sc, "Ruota panoramica", c.ferris) { v ->
+                put { putBoolean("ferris", v) }
+            }
         }
 
         val car = card("Auto")
