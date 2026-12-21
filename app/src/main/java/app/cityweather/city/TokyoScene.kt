@@ -3,6 +3,7 @@ package app.cityweather.city
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.RadialGradient
 import android.graphics.Shader
 import app.cityweather.Config
 import app.cityweather.Gfx
@@ -146,6 +147,26 @@ private fun SceneRenderer.tokyoLine(
     p.style = Paint.Style.FILL
 }
 
+/**
+ * Alone morbido: gradiente radiale additivo che sfuma a zero sul bordo,
+ * così non si vede mai un cerchio con il contorno netto.
+ */
+private fun SceneRenderer.tokyoSoftGlow(cv: Canvas, cx: Float, cy: Float, r: Float, col: Int, alpha: Float) {
+    if (alpha <= 0.01f || r <= 1f) return
+    p.style = Paint.Style.FILL
+    p.color = op(0xFFFFFF)
+    p.shader = RadialGradient(
+        cx, cy, r,
+        intArrayOf(withA(col, alpha), withA(col, alpha * 0.32f), withA(col, 0f)),
+        floatArrayOf(0f, 0.38f, 1f),
+        Shader.TileMode.CLAMP
+    )
+    p.xfermode = Gfx.ADD
+    cv.drawCircle(cx, cy, r, p)
+    p.xfermode = null
+    p.shader = null
+}
+
 private fun SceneRenderer.tokyoGlowRect(
     cv: Canvas, x: Float, y: Float, w: Float, h: Float,
     col: Int, alpha: Float
@@ -280,7 +301,12 @@ private fun SceneRenderer.tokyoDrawFuji(cv: Canvas) {
         path.lineTo(cx + topHalf + (halfW - topHalf) * s, footY - rise * (1f - s).pow(1.3f))
     }
     path.close()
-    p.color = withA(body, 0.82f * visibility)
+    // Opaco sempre: se fosse trasparente il sole e la luna dietro al monte
+    // si vedrebbero attraverso. La foschia lo schiarisce verso il colore
+    // del cielo invece di renderlo trasparente.
+    val skyAtFuji = lerpC(top, bot, 0.72f)
+    val fujiBody = op(lerpC(skyAtFuji, body, 0.82f * visibility))
+    p.color = fujiBody
     cv.drawPath(path, p)
 
     // Tutto il resto vive dentro la sagoma.
@@ -295,7 +321,7 @@ private fun SceneRenderer.tokyoDrawFuji(cv: Canvas) {
         path.lineTo(cx + W * fx, peakY + H * (0.060f + 0.22f * abs(fx) + TOKYO_FUJI_TEETH[i]))
     }
     path.close()
-    p.color = withA(snow, 0.94f * visibility)
+    p.color = op(lerpC(fujiBody, snow, 0.94f * visibility))
     cv.drawPath(path, p)
     // Versante destro appena più scuro, senza spigolo centrale duro.
     path.reset()
@@ -336,6 +362,13 @@ private fun SceneRenderer.tokyoDrawLayer(
         val bh = b.height * H
         val y0 = baseY - bh
         val seed = b.seed
+
+        // In costa l'edificio poggia su una banchina: un bordo di cemento
+        // più largo, così non sembra uscire direttamente dall'acqua.
+        if (b.zone.isCoast) {
+            val quayTop = baseY - H * 0.014f
+            tokyoRect(cv, px - W * 0.020f, quayTop, bw + W * 0.040f, bottom - quayTop, shade(col, 0.66f))
+        }
 
         // Corpo dell'edificio e lato in ombra: opacità piena, sempre.
         tokyoRect(cv, px, y0, bw, bottom - y0, col)
@@ -649,10 +682,7 @@ private fun SceneRenderer.tokyoDrawStorefront(cv: Canvas, cfg: Config, px: Float
                 p.color = withA(0xFFE8C8, 0.75f * lightsOn)
                 cv.drawCircle(lx, ly, 2.2f * dens, p)
                 if (cfg.quality < 2 && night > 0.1f) {
-                    p.xfermode = Gfx.ADD
-                    p.color = withA(0xFF5A3C, 0.16f * night)
-                    cv.drawCircle(lx, ly, W * 0.030f, p)
-                    p.xfermode = null
+                    tokyoSoftGlow(cv, lx, ly, W * 0.034f, 0xFF5A3C, 0.18f * night)
                 }
             }
             for (j in 0 until 4) {
@@ -759,10 +789,7 @@ private fun SceneRenderer.tokyoDrawTokyoTower(cv: Canvas) {
     val alpha = 0.72f + 0.28f * night
 
     if (night > 0.08f) {
-        p.xfermode = Gfx.ADD
-        p.color = withA(0xFF6A2A, 0.10f * night * alpha)
-        cv.drawCircle(cx, base - h * 0.55f, w * 0.85f, p)
-        p.xfermode = null
+        tokyoSoftGlow(cv, cx, base - h * 0.55f, w * 0.95f, 0xFF6A2A, 0.12f * night * alpha)
     }
     // Gambe curve e traliccio.
     tokyoLine(cv, cx - w * 0.48f, base, cx - w * 0.08f, topY + h * 0.10f, col, alpha, 4f)
@@ -809,10 +836,7 @@ private fun SceneRenderer.tokyoDrawSkytree(cv: Canvas) {
     val alpha = 0.68f + 0.32f * night
 
     if (night > 0.08f) {
-        p.xfermode = Gfx.ADD
-        p.color = withA(lightCol, 0.09f * night * alpha)
-        cv.drawCircle(cx, base - h * 0.58f, w * 1.15f, p)
-        p.xfermode = null
+        tokyoSoftGlow(cv, cx, base - h * 0.58f, w * 1.25f, lightCol, 0.11f * night * alpha)
     }
     tokyoLine(cv, cx - w * 0.48f, base, cx - w * 0.07f, topY + h * 0.10f, body, alpha, 3.2f)
     tokyoLine(cv, cx + w * 0.48f, base, cx + w * 0.07f, topY + h * 0.10f, body, alpha, 3.2f)
@@ -1011,15 +1035,15 @@ private fun SceneRenderer.tokyoDrawRainbowBridge(cv: Canvas, centerX: Float, dec
     p.xfermode = null
     p.color = withA(landCol, landAlpha)
     path.reset()
-    path.moveTo(xL - W * 0.08f, waterY + H * 0.014f)
-    path.lineTo(xL - W * 0.08f, deckY + H * 0.003f)
+    path.moveTo(xL - W * 0.24f, waterY + H * 0.014f)
+    path.quadTo(xL - W * 0.15f, deckY + H * 0.004f, xL - W * 0.04f, deckY + H * 0.003f)
     path.lineTo(xL + W * 0.05f, deckY + H * 0.003f)
     path.quadTo(xL + W * 0.11f, deckY + H * 0.010f, xL + W * 0.16f, waterY + H * 0.014f)
     path.close()
     cv.drawPath(path, p)
     path.reset()
-    path.moveTo(xR + W * 0.08f, waterY + H * 0.014f)
-    path.lineTo(xR + W * 0.08f, deckY + H * 0.003f)
+    path.moveTo(xR + W * 0.24f, waterY + H * 0.014f)
+    path.quadTo(xR + W * 0.15f, deckY + H * 0.004f, xR + W * 0.04f, deckY + H * 0.003f)
     path.lineTo(xR - W * 0.05f, deckY + H * 0.003f)
     path.quadTo(xR - W * 0.11f, deckY + H * 0.010f, xR - W * 0.16f, waterY + H * 0.014f)
     path.close()
@@ -1147,10 +1171,7 @@ private fun SceneRenderer.tokyoDrawIslandVolcano(cv: Canvas, vx: Float, waterY: 
     cv.drawPath(path, p)
 
     if (night > 0.06f) {
-        p.xfermode = Gfx.ADD
-        p.color = withA(0xFF7A3C, 0.18f * night)
-        cv.drawCircle(vx, vPeak + H * 0.018f, w * 0.15f, p)
-        p.xfermode = null
+        tokyoSoftGlow(cv, vx, vPeak + H * 0.018f, w * 0.13f, 0xFF7A3C, 0.22f * night)
     }
     rf.set(vx - topHalf, vPeak - H * 0.008f, vx + topHalf, vPeak + H * 0.010f)
     p.color = withA(lerpC(0x8A6A52, 0xFF8A3C, night), 0.75f + 0.25f * night)
@@ -1293,10 +1314,7 @@ private fun SceneRenderer.tokyoDrawIslandCastle(cv: Canvas, cx: Float, base: Flo
     cv.drawArc(rf, 180f, 180f, true, p)
     cv.drawRect(cx - w * 0.13f, base - H * 0.022f, cx + w * 0.13f, base, p)
     if (night > 0.08f) {
-        p.xfermode = Gfx.ADD
-        p.color = withA(0xFFC857, 0.14f * night)
-        cv.drawCircle(cx, base - H * 0.08f, w * 0.72f, p)
-        p.xfermode = null
+        tokyoSoftGlow(cv, cx, base - H * 0.08f, w * 0.70f, 0xFFC857, 0.14f * night)
         for (i in 0 until 9) {
             val lx = cx - w * 0.52f + i * w * 0.13f
             val ly = base - H * 0.098f + sin(i * 1.1f) * H * 0.004f
@@ -1362,9 +1380,8 @@ private fun SceneRenderer.tokyoDrawLighthouse(cv: Canvas, x: Float, base: Float)
         path.lineTo(lampX - W * 0.30f, lampY + H * 0.105f)
         path.close()
         cv.drawPath(path, p)
-        p.color = withA(0xFFF1C8, 0.22f * night)
-        cv.drawCircle(lampX, lampY, W * 0.045f, p)
         p.xfermode = null
+        tokyoSoftGlow(cv, lampX, lampY, W * 0.055f, 0xFFF1C8, 0.30f * night)
         tokyoRect(cv, lampX - 1.4f * dens, base + H * 0.010f, 2.8f * dens, H * 0.045f, 0xFFF1C8, 0.32f * night)
     }
     p.color = withA(0xFFF1C8, 0.45f + 0.55f * lightsOn)
@@ -1418,10 +1435,7 @@ private fun SceneRenderer.tokyoDrawGalleon(cv: Canvas, cx: Float, waterY: Float,
                 cv.drawCircle(lx, ly, 2.1f * dens, p)
             }
         }
-        p.xfermode = Gfx.ADD
-        p.color = withA(0xFFC857, 0.10f * night)
-        cv.drawCircle(cx, hullTop - H * 0.07f, shipW * 0.46f, p)
-        p.xfermode = null
+        tokyoSoftGlow(cv, cx, hullTop - H * 0.07f, shipW * 0.50f, 0xFFC857, 0.12f * night)
     }
     for (i in 0 until 7) {
         val lx = x + shipW * (0.14f + i * 0.12f)
@@ -1470,10 +1484,7 @@ private fun SceneRenderer.tokyoDrawWaterfront(cv: Canvas) {
                 tokyoLine(cv, x, baseY, x, top, lerpC(0x4A4038, 0x2A2E44, night), 0.95f, 3.4f)
                 tokyoLine(cv, x, top, x + W * 0.035f, top, lerpC(0x4A4038, 0x2A2E44, night), 0.95f, 3f)
                 if (night > 0.06f) {
-                    p.xfermode = Gfx.ADD
-                    p.color = withA(0xFFD890, 0.20f * night)
-                    cv.drawCircle(x + W * 0.038f, top + H * 0.004f, W * 0.045f, p)
-                    p.xfermode = null
+                    tokyoSoftGlow(cv, x + W * 0.038f, top + H * 0.004f, W * 0.050f, 0xFFD890, 0.24f * night)
                 }
                 p.color = withA(0xFFE2A3, 0.40f + 0.60f * lightsOn)
                 cv.drawCircle(x + W * 0.038f, top + H * 0.004f, 3.2f * dens, p)
@@ -1606,12 +1617,8 @@ private fun SceneRenderer.tokyoDrawTrain(cv: Canvas) {
     val frontX = x + len
     val lightY = ty + th * 0.70f
     if (night > 0.05f) {
-        p.xfermode = Gfx.ADD
-        p.color = withA(0xFFF1C8, 0.28f * max(night, 0.25f))
-        cv.drawCircle(frontX, lightY, W * 0.035f, p)
-        p.color = withA(0xFF3B30, 0.28f * max(night, 0.25f))
-        cv.drawCircle(x, lightY, W * 0.028f, p)
-        p.xfermode = null
+        tokyoSoftGlow(cv, frontX, lightY, W * 0.040f, 0xFFF1C8, 0.32f * max(night, 0.25f))
+        tokyoSoftGlow(cv, x, lightY, W * 0.032f, 0xFF3B30, 0.30f * max(night, 0.25f))
     }
     p.color = 0xFFF4F8FF.toInt()
     cv.drawCircle(frontX - 2f * dens, lightY, 2.5f * dens, p)
@@ -1687,10 +1694,7 @@ private fun SceneRenderer.tokyoDrawStreetFurniture(
                     // Visiera sopra ogni luce, così si legge come semaforo.
                     tokyoRect(cv, cx - W * 0.011f, headY - headH * 0.52f, W * 0.022f, H * 0.006f, 0x05070D, 0.95f)
                     if (on && night > 0.08f) {
-                        p.xfermode = Gfx.ADD
-                        p.color = withA(TOKYO_TRAFFIC_COLORS[j], 0.22f * night)
-                        cv.drawCircle(cx, headY, W * 0.026f, p)
-                        p.xfermode = null
+                        tokyoSoftGlow(cv, cx, headY, W * 0.030f, TOKYO_TRAFFIC_COLORS[j], 0.26f * night)
                     }
                     p.color = withA(TOKYO_TRAFFIC_COLORS[j], if (on) 0.98f else 0.20f)
                     cv.drawCircle(cx, headY, 4.6f * dens, p)
