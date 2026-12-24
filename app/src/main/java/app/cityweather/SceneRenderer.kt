@@ -17,11 +17,13 @@ import app.cityweather.Gfx.shade
 import app.cityweather.Gfx.withA
 import app.cityweather.city.CityTheme
 import app.cityweather.city.DubaiTheme
+import app.cityweather.city.SalernoNataleTheme
 import app.cityweather.city.SalernoTheme
 import app.cityweather.city.TokyoTheme
 import app.cityweather.city.drawDubai
 import app.cityweather.city.drawPaving
 import app.cityweather.city.drawSalerno
+import app.cityweather.city.drawSalernoNatale
 import app.cityweather.city.TokyoEvents
 import app.cityweather.city.drawTokyo
 import app.cityweather.city.drawTokyoForeground
@@ -440,7 +442,7 @@ class SceneRenderer {
         drawPlane(cv)
         drawHeli(cv)
         when (theme) {
-            SalernoTheme -> drawSalerno(cv, cfg)
+            SalernoTheme, SalernoNataleTheme -> drawSalerno(cv, cfg)
             TokyoTheme -> drawTokyo(cv, cfg)
             else -> drawDubai(cv, cfg)
         }
@@ -451,6 +453,7 @@ class SceneRenderer {
         if (theme == TokyoTheme) drawTokyoForeground(cv, cfg)
         drawRoadReflections(cv)
         drawLamps(cv)
+        if (theme.isChristmas) drawSalernoNatale(cv)
         drawCar(cv, cfg)
         drawSeasonalOverlay(cv, dt)
         drawPrecipitation(cv, r.thunder)

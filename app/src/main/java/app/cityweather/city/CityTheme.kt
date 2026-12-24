@@ -30,6 +30,9 @@ sealed interface CityTheme {
 
     /** Ghirlande luminose tra i lampioni (Luci d'Artista a Salerno). */
     val hasArtistLights: Boolean
+
+    /** Versione natalizia innevata della città. */
+    val isChristmas: Boolean get() = false
 }
 
 object DubaiTheme : CityTheme {
@@ -65,9 +68,21 @@ object SalernoTheme : CityTheme {
     override val hasArtistLights = true
 }
 
+object SalernoNataleTheme : CityTheme {
+    override val id = 3
+    override val displayName = "Salerno Natalizia"
+    override val description = "Salerno innevata: Luci d'Artista, pupazzi di neve, regali e slitta di Babbo Natale"
+    override val hasSea = true
+    override val hasRail = false
+    override val usesPaving = true
+    override val lampArmFactor = 0f
+    override val hasArtistLights = true
+    override val isChristmas = true
+}
+
 /** Registro delle città disponibili, nell'ordine mostrato nelle impostazioni. */
 object CityThemes {
-    val all: List<CityTheme> = listOf(DubaiTheme, SalernoTheme, TokyoTheme)
+    val all: List<CityTheme> = listOf(DubaiTheme, SalernoTheme, TokyoTheme, SalernoNataleTheme)
 
     val NAMES: Array<String>
         get() = all.map { it.displayName }.toTypedArray()

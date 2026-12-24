@@ -1,0 +1,305 @@
+package app.cityweather.city
+
+import android.graphics.Canvas
+import android.graphics.Paint
+import app.cityweather.Gfx.fmod
+import app.cityweather.Gfx.lerpC
+import app.cityweather.Gfx.op
+import app.cityweather.Gfx.withA
+import app.cityweather.SceneRenderer
+import kotlin.math.sin
+
+/**
+ * Salerno Natalizia: stessa Salerno, vestita a festa.
+ * Neve a terra e che cade, Luci d'Artista potenziate, cappelli di Babbo
+ * Natale sui lampioni, pupazzi di neve, regali giganti, bastoncini di
+ * zucchero, ghirlande, calze, albero grande, igloo, renne, elfo,
+ * stella cometa e slitta nel cielo. L'auto resta invariata.
+ * Tutti gli elementi vivono in coordinate mondo ed entrano/escono interi.
+ */
+internal fun SceneRenderer.drawSalernoNatale(cv: Canvas) {
+    val u = W / 412f
+    // --- neve a terra: lungomare, bordi strada, tracce gomme ---
+    p.style = Paint.Style.FILL
+    p.color = op(lerpC(0xF4F7FC, 0xAEBBD6, night))
+    cv.drawRect(0f, roadY - 4f * u, W, roadY + 2f * u, p)
+    cv.drawRect(0f, edgeY - 3f * u, W, H, p)
+    p.color = withA(0xFFFFFF, 0.35f)
+    cv.drawRect(0f, asphY, W, asphY + 5f * u, p)
+    cv.drawRect(0f, edgeY - 8f * u, W, edgeY - 3f * u, p)
+    // cumuli di neve sul lungomare
+    val spM = W * 0.37f
+    var mx = fmod(-scroll, spM) - spM
+    var mi = 0
+    while (mx < W + spM) {
+        val r = (14f + (mi % 3) * 6f) * u
+        p.color = op(lerpC(0xFFFFFF, 0xB9C6DE, night))
+        cv.drawOval(mx, roadY - r * 0.55f, mx + r * 2.4f, roadY + 2f * u, p)
+        mx += spM; mi++
+    }
+
+    // --- elementi mondo a rotazione: pupazzo, regalo, bastoncino, igloo, elfo+albero, renna ---
+    val sp = W * 1.35f
+    var x = fmod(-scroll * 1f, sp) - sp
+    var idx = ((scroll / sp).toInt() % 6 + 6) % 6
+    while (x < W + sp) {
+        val gy = roadY
+        when (idx % 6) {
+            0 -> snowman(cv, x, gy, u)
+            1 -> gift(cv, x, gy, u)
+            2 -> candyCane(cv, x, gy, u)
+            3 -> igloo(cv, x, gy, u)
+            4 -> elfTree(cv, x, gy, u)
+            else -> reindeer(cv, x, gy, u)
+        }
+        // ghirlanda + calza appese tra un elemento e l'altro, in alto
+        wreath(cv, x + sp * 0.5f, roadY - H * 0.16f, u)
+        stocking(cv, x + sp * 0.72f, roadY - H * 0.13f, u)
+        x += sp; idx++
+    }
+
+    // --- albero di Natale grande ogni tanto ---
+    val spT = W * 5.4f
+    var tx = fmod(-scroll, spT) - spT
+    while (tx < W + spT) { bigTree(cv, tx, roadY, u); tx += spT }
+
+    // --- cappelli di Babbo Natale sui lampioni (stessa spaziatura dei lampioni) ---
+    val spL = W * 0.53f
+    val x0 = fmod(-scroll + W * 0.04f, spL)
+    val ty = roadY - H * 0.12f
+    var k = -1
+    while (k * spL + x0 < W + spL) {
+        santaHat(cv, x0 + k * spL, ty - 6f * u, u, tilt = if (k % 2 == 0) 1f else -0.6f)
+        k++
+    }
+
+    // --- stella cometa fissa nel cielo + slitta che attraversa ---
+    comet(cv, W * 0.78f, H * 0.10f, u)
+    val cycle = 26f
+    val ph = fmod(lastT, cycle) / cycle
+    if (ph < 0.22f) {
+        val sx = -W * 0.25f + (W * 1.5f) * (ph / 0.22f)
+        val sy = H * 0.14f + sin(ph * 40f) * 6f * u
+        sleigh(cv, sx, sy, u)
+    }
+
+    // --- neve che cade, con scintillio ---
+    p.style = Paint.Style.FILL
+    for (i in 0 until 220) {
+        val seed = i * 37.7f
+        val fx = fmod(seed * 13.1f - scroll * (0.25f + (i % 5) * 0.12f) + sin(lastT * 0.9f + seed) * 14f * u, W + 20f * u) - 10f * u
+        val fy = fmod(seed * 7.3f + lastT * (26f + (i % 7) * 9f) * u, H)
+        val r = (1.1f + (i % 4) * 0.8f) * u
+        val tw = 0.55f + 0.45f * sin(lastT * 3f + seed * 5f)
+        p.color = withA(0xFFFFFF, (0.35f + 0.5f * tw).coerceIn(0f, 0.95f))
+        cv.drawCircle(fx, fy, r, p)
+    }
+}
+
+private fun SceneRenderer.santaHat(cv: Canvas, x: Float, y: Float, u: Float, tilt: Float) {
+    cv.save(); cv.translate(x, y); cv.rotate(14f * tilt)
+    p.style = Paint.Style.FILL
+    path.reset()
+    path.moveTo(-13f * u, 0f); path.quadTo(0f, -26f * u, 16f * u * tilt, -18f * u)
+    path.quadTo(6f * u, -8f * u, 13f * u, 0f); path.close()
+    p.color = op(0xC1272D); cv.drawPath(path, p)
+    p.color = op(0xFFFFFF)
+    cv.drawRoundRect(-14f * u, -3f * u, 14f * u, 4f * u, 3f * u, 3f * u, p)
+    cv.drawCircle(16f * u * tilt, -18f * u, 5f * u, p)
+    cv.restore()
+}
+
+private fun SceneRenderer.snowman(cv: Canvas, x: Float, gy: Float, u: Float) {
+    p.style = Paint.Style.FILL
+    p.color = op(lerpC(0xFFFFFF, 0xC3CFE4, night))
+    cv.drawCircle(x, gy - 14f * u, 16f * u, p)
+    cv.drawCircle(x, gy - 38f * u, 11f * u, p)
+    p.color = op(0x222222)
+    cv.drawCircle(x - 4f * u, gy - 41f * u, 1.6f * u, p)
+    cv.drawCircle(x + 4f * u, gy - 41f * u, 1.6f * u, p)
+    cv.drawCircle(x, gy - 20f * u, 1.8f * u, p); cv.drawCircle(x, gy - 12f * u, 1.8f * u, p)
+    p.color = op(0xE87722)
+    path.reset(); path.moveTo(x, gy - 38f * u); path.lineTo(x + 14f * u, gy - 35f * u); path.lineTo(x, gy - 34f * u); path.close()
+    cv.drawPath(path, p)
+    p.color = op(0xC1272D); cv.drawRect(x - 10f * u, gy - 31f * u, x + 10f * u, gy - 26f * u, p)
+    cv.drawRect(x + 6f * u, gy - 26f * u, x + 11f * u, gy - 14f * u, p)
+    p.strokeWidth = 2.5f * u; p.style = Paint.Style.STROKE; p.color = op(0x6B4A2B)
+    cv.drawLine(x - 14f * u, gy - 22f * u, x - 26f * u, gy - 36f * u, p)
+    cv.drawLine(x + 14f * u, gy - 22f * u, x + 26f * u, gy - 34f * u, p)
+    p.style = Paint.Style.FILL
+    santaHat(cv, x, gy - 47f * u, u * 0.8f, 1f)
+}
+
+private fun SceneRenderer.gift(cv: Canvas, x: Float, gy: Float, u: Float) {
+    p.style = Paint.Style.FILL
+    p.color = op(0x1E7A46); cv.drawRect(x - 20f * u, gy - 34f * u, x + 20f * u, gy, p)
+    p.color = op(0xC1272D); cv.drawRect(x - 23f * u, gy - 42f * u, x + 23f * u, gy - 34f * u, p)
+    p.color = op(0xF2C14E)
+    cv.drawRect(x - 4f * u, gy - 42f * u, x + 4f * u, gy, p)
+    cv.drawCircle(x - 8f * u, gy - 47f * u, 6f * u, p)
+    cv.drawCircle(x + 8f * u, gy - 47f * u, 6f * u, p)
+}
+
+private fun SceneRenderer.candyCane(cv: Canvas, x: Float, gy: Float, u: Float) {
+    p.style = Paint.Style.STROKE; p.strokeCap = Paint.Cap.ROUND
+    p.strokeWidth = 11f * u; p.color = op(0xFFFFFF)
+    path.reset(); path.moveTo(x, gy); path.lineTo(x, gy - 58f * u)
+    path.arcTo(x, gy - 84f * u, x + 26f * u, gy - 58f * u, 180f, 180f, false)
+    cv.drawPath(path, p)
+    p.strokeWidth = 11f * u; p.color = op(0xC1272D)
+    for (i in 0..4) cv.drawLine(x - 5f * u, gy - (8f + i * 13f) * u, x + 5f * u, gy - (14f + i * 13f) * u, p)
+    p.style = Paint.Style.FILL
+}
+
+private fun SceneRenderer.igloo(cv: Canvas, x: Float, gy: Float, u: Float) {
+    p.style = Paint.Style.FILL
+    p.color = op(lerpC(0xEAF2FC, 0xAFC3DE, night))
+    cv.drawArc(x - 34f * u, gy - 40f * u, x + 34f * u, gy + 8f * u, 180f, 180f, true, p)
+    p.color = withA(0xFFD98A, 0.55f + 0.45f * night)
+    cv.drawArc(x - 11f * u, gy - 24f * u, x + 11f * u, gy + 4f * u, 180f, 180f, true, p)
+    p.style = Paint.Style.STROKE; p.strokeWidth = 1.6f * u; p.color = withA(0x9FB6D4, 0.8f)
+    cv.drawArc(x - 24f * u, gy - 32f * u, x + 24f * u, gy + 6f * u, 190f, 160f, false, p)
+    p.style = Paint.Style.FILL
+}
+
+private fun SceneRenderer.elfTree(cv: Canvas, x: Float, gy: Float, u: Float) {
+    pine(cv, x + 16f * u, gy, 62f * u, u)
+    // elfo con cappello a punta che decora
+    p.style = Paint.Style.FILL
+    p.color = op(0x1E7A46); cv.drawRect(x - 16f * u, gy - 30f * u, x - 4f * u, gy - 8f * u, p)
+    p.color = op(0xF2C9A0); cv.drawCircle(x - 10f * u, gy - 36f * u, 7f * u, p)
+    p.color = op(0xC1272D)
+    path.reset(); path.moveTo(x - 17f * u, gy - 40f * u); path.lineTo(x - 4f * u, gy - 58f * u); path.lineTo(x - 3f * u, gy - 40f * u); path.close()
+    cv.drawPath(path, p)
+    p.color = op(0xFFFFFF); cv.drawCircle(x - 4f * u, gy - 58f * u, 3f * u, p)
+    p.color = op(0x333333); cv.drawRect(x - 16f * u, gy - 8f * u, x - 11f * u, gy, p); cv.drawRect(x - 9f * u, gy - 8f * u, x - 4f * u, gy, p)
+}
+
+private fun SceneRenderer.pine(cv: Canvas, x: Float, gy: Float, h: Float, u: Float) {
+    p.style = Paint.Style.FILL
+    p.color = op(0x6B4A2B); cv.drawRect(x - 3f * u, gy - 8f * u, x + 3f * u, gy, p)
+    val cols = intArrayOf(0x14532D, 0x1B6B3A, 0x228B4A)
+    for (i in 0..2) {
+        val wdt = (h * 0.42f) * (1f - i * 0.24f)
+        val yb = gy - 6f * u - i * h * 0.28f
+        p.color = op(cols[i])
+        path.reset(); path.moveTo(x - wdt, yb); path.lineTo(x, yb - h * 0.45f); path.lineTo(x + wdt, yb); path.close()
+        cv.drawPath(path, p)
+        p.color = withA(0xFFFFFF, 0.85f)
+        path.reset(); path.moveTo(x - wdt * 0.45f, yb - h * 0.20f); path.lineTo(x, yb - h * 0.45f); path.lineTo(x + wdt * 0.45f, yb - h * 0.20f)
+        path.lineTo(x + wdt * 0.2f, yb - h * 0.24f); path.lineTo(x - wdt * 0.2f, yb - h * 0.24f); path.close()
+        cv.drawPath(path, p)
+    }
+    // lucine
+    val bulb = intArrayOf(0xFFD93D, 0xFF5A5A, 0x5AC8FF, 0xFF9FF3)
+    for (i in 0 until 14) {
+        val fy = gy - 12f * u - (i * 37 % 70) / 70f * h * 0.8f
+        val fx = x + ((i * 53 % 40) - 20) * u * (0.4f + (gy - fy) / h)
+        val tw = 0.5f + 0.5f * sin(lastT * 4f + i * 1.7f)
+        p.color = withA(bulb[i % 4], 0.35f + 0.65f * tw * (0.3f + 0.7f * night))
+        cv.drawCircle(fx, fy, 2.2f * u, p)
+    }
+}
+
+private fun SceneRenderer.bigTree(cv: Canvas, x: Float, gy: Float, u: Float) {
+    pine(cv, x, gy, H * 0.30f, u * 1.6f)
+    // stella in cima
+    val sy = gy - H * 0.30f - 14f * u
+    p.style = Paint.Style.FILL; p.color = withA(0xFFD93D, 0.6f + 0.4f * night)
+    star(cv, x, sy, 11f * u)
+    // regali ai piedi
+    gift(cv, x - 34f * u, gy, u * 0.7f)
+    gift(cv, x + 36f * u, gy, u * 0.55f)
+}
+
+private fun SceneRenderer.star(cv: Canvas, cx: Float, cy: Float, r: Float) {
+    path.reset()
+    for (i in 0 until 10) {
+        val ang = -Math.PI / 2 + i * Math.PI / 5
+        val rr = if (i % 2 == 0) r else r * 0.45f
+        val px = cx + (rr * kotlin.math.cos(ang)).toFloat()
+        val py = cy + (rr * kotlin.math.sin(ang)).toFloat()
+        if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+    }
+    path.close(); cv.drawPath(path, p)
+}
+
+private fun SceneRenderer.wreath(cv: Canvas, x: Float, y: Float, u: Float) {
+    p.style = Paint.Style.STROKE; p.strokeWidth = 7f * u; p.color = op(0x1B6B3A)
+    cv.drawCircle(x, y, 13f * u, p)
+    p.style = Paint.Style.FILL; p.color = op(0xC1272D)
+    for (i in 0 until 6) {
+        val a = i * Math.PI / 3
+        cv.drawCircle(x + (13f * u * kotlin.math.cos(a)).toFloat(), y + (13f * u * kotlin.math.sin(a)).toFloat(), 2.4f * u, p)
+    }
+    cv.drawCircle(x - 6f * u, y + 15f * u, 5f * u, p)
+    cv.drawCircle(x + 6f * u, y + 15f * u, 5f * u, p)
+}
+
+private fun SceneRenderer.stocking(cv: Canvas, x: Float, y: Float, u: Float) {
+    p.style = Paint.Style.FILL; p.color = op(0xC1272D)
+    path.reset()
+    path.moveTo(x - 6f * u, y); path.lineTo(x + 6f * u, y); path.lineTo(x + 6f * u, y + 20f * u)
+    path.quadTo(x + 18f * u, y + 26f * u, x + 14f * u, y + 34f * u)
+    path.quadTo(x + 4f * u, y + 38f * u, x - 6f * u, y + 30f * u)
+    path.close(); cv.drawPath(path, p)
+    p.color = op(0xFFFFFF); cv.drawRect(x - 7f * u, y - 4f * u, x + 7f * u, y + 3f * u, p)
+}
+
+private fun SceneRenderer.reindeer(cv: Canvas, x: Float, gy: Float, u: Float) {
+    p.style = Paint.Style.FILL; p.color = op(0x8A5A33)
+    cv.drawOval(x - 24f * u, gy - 44f * u, x + 24f * u, gy - 20f * u, p)
+    cv.drawRect(x - 20f * u, gy - 24f * u, x - 15f * u, gy, p)
+    cv.drawRect(x + 14f * u, gy - 24f * u, x + 19f * u, gy, p)
+    cv.save(); cv.translate(x + 24f * u, gy - 44f * u); cv.rotate(-24f)
+    cv.drawRect(-5f * u, -22f * u, 6f * u, 4f * u, p)
+    cv.drawOval(-4f * u, -34f * u, 16f * u, -20f * u, p)
+    p.color = op(0xE33B3B); cv.drawCircle(15f * u, -27f * u, 3.4f * u, p)
+    p.style = Paint.Style.STROKE; p.strokeWidth = 2.4f * u; p.color = op(0x6B4A2B)
+    cv.drawLine(2f * u, -32f * u, -4f * u, -48f * u, p)
+    cv.drawLine(-1f * u, -42f * u, -10f * u, -46f * u, p)
+    cv.drawLine(6f * u, -32f * u, 4f * u, -50f * u, p)
+    cv.drawLine(5f * u, -44f * u, 13f * u, -50f * u, p)
+    cv.restore(); p.style = Paint.Style.FILL
+}
+
+private fun SceneRenderer.comet(cv: Canvas, x: Float, y: Float, u: Float) {
+    val a = 0.25f + 0.75f * night
+    p.style = Paint.Style.STROKE; p.strokeCap = Paint.Cap.ROUND
+    for (i in 0 until 3) {
+        p.strokeWidth = (3.5f - i) * u
+        p.color = withA(0xFFE9A8, a * (0.55f - i * 0.15f))
+        cv.drawLine(x - (70f - i * 14f) * u, y + (26f - i * 5f) * u, x, y, p)
+    }
+    p.style = Paint.Style.FILL; p.color = withA(0xFFD93D, a)
+    star(cv, x, y, 13f * u)
+}
+
+private fun SceneRenderer.sleigh(cv: Canvas, x: Float, y: Float, u: Float) {
+    p.style = Paint.Style.FILL; p.color = op(lerpC(0x7A1F24, 0x2A0E18, night))
+    // renne
+    for (r in 0..1) {
+        val rx = x + (52f + r * 34f) * u
+        val ry = y - 6f * u + sin(lastT * 6f + r) * 2f * u
+        cv.drawOval(rx - 14f * u, ry - 8f * u, rx + 14f * u, ry + 4f * u, p)
+        cv.drawOval(rx + 10f * u, ry - 16f * u, rx + 22f * u, ry - 6f * u, p)
+        p.style = Paint.Style.STROKE; p.strokeWidth = 2f * u
+        cv.drawLine(rx - 8f * u, ry + 2f * u, rx - 16f * u, ry + 12f * u, p)
+        cv.drawLine(rx + 8f * u, ry + 2f * u, rx + 16f * u, ry + 12f * u, p)
+        cv.drawLine(rx + 14f * u, ry - 14f * u, rx + 10f * u, ry - 24f * u, p)
+        p.style = Paint.Style.FILL
+    }
+    // slitta + Babbo Natale
+    path.reset()
+    path.moveTo(x - 26f * u, y); path.quadTo(x, y + 14f * u, x + 30f * u, y - 2f * u)
+    path.lineTo(x + 26f * u, y - 14f * u); path.lineTo(x - 20f * u, y - 12f * u); path.close()
+    cv.drawPath(path, p)
+    p.style = Paint.Style.STROKE; p.strokeWidth = 2.4f * u
+    cv.drawLine(x - 30f * u, y + 10f * u, x + 34f * u, y + 10f * u, p)
+    cv.drawLine(x + 34f * u, y + 10f * u, x + 40f * u, y + 2f * u, p)
+    p.style = Paint.Style.FILL; p.color = op(0xC1272D)
+    cv.drawCircle(x - 2f * u, y - 20f * u, 9f * u, p)
+    p.color = op(0xF2C9A0); cv.drawCircle(x - 2f * u, y - 30f * u, 6f * u, p)
+    p.color = op(0xFFFFFF); cv.drawCircle(x - 2f * u, y - 25f * u, 5f * u, p)
+    santaHat(cv, x - 2f * u, y - 35f * u, u * 0.55f, 1f)
+}
