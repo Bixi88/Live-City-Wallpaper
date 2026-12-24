@@ -19,20 +19,55 @@ import kotlin.math.sin
  */
 internal fun SceneRenderer.drawSalernoNatale(cv: Canvas) {
     val u = W / 412f
+    // --- neve sullo sfondo: cime delle montagne e tetti delle case ---
+    p.style = Paint.Style.FILL
+    val hillY = roadY - H * 0.34f
+    p.color = withA(0xFFFFFF, 0.55f + 0.25f * (1f - night))
+    var hx2 = fmod(-scroll * 0.13f, W * 0.9f) - W * 0.9f
+    while (hx2 < W + W * 0.9f) {
+        path.reset()
+        path.moveTo(hx2, hillY + H * 0.10f)
+        path.quadTo(hx2 + W * 0.22f, hillY - H * 0.06f, hx2 + W * 0.45f, hillY + H * 0.04f)
+        path.quadTo(hx2 + W * 0.68f, hillY - H * 0.03f, hx2 + W * 0.9f, hillY + H * 0.10f)
+        path.lineTo(hx2 + W * 0.9f, hillY + H * 0.13f)
+        path.quadTo(hx2 + W * 0.45f, hillY + H * 0.07f, hx2, hillY + H * 0.13f)
+        path.close(); cv.drawPath(path, p)
+        hx2 += W * 0.9f
+    }
+    // tetti innevati: strisce bianche a varie altezze, in coordinate mondo
+    val spR = W * 0.21f
+    var rx = fmod(-scroll * 0.55f, spR) - spR
+    var ri = Math.floor((scroll * 0.55f / spR).toDouble()).toInt() - 1
+    while (rx < W + spR) {
+        val rh2 = roadY - H * (0.13f + ((ri * 37 % 5 + 5) % 5) * 0.035f)
+        p.color = withA(0xFFFFFF, 0.75f)
+        cv.drawRoundRect(rx, rh2, rx + spR * 0.92f, rh2 + 5f * u, 3f * u, 3f * u, p)
+        rx += spR; ri++
+    }
     // --- neve a terra: lungomare, bordi strada, tracce gomme ---
     p.style = Paint.Style.FILL
     p.color = op(lerpC(0xF4F7FC, 0xAEBBD6, night))
     cv.drawRect(0f, roadY - 4f * u, W, roadY + 2f * u, p)
+    // neve sporca in basso: grigino azzurrato, così la UI bianca della lock screen si intravede
+    p.color = op(lerpC(0xC9D2DE, 0x5E6B82, night))
     cv.drawRect(0f, edgeY - 3f * u, W, H, p)
+    p.color = withA(0x8FA0B5, 0.35f)
+    var sx2 = fmod(-scroll * 0.8f, W * 0.16f) - W * 0.16f
+    var si = 0
+    while (sx2 < W + W * 0.16f) {
+        val sy2 = edgeY + ((si * 53 % 90) / 90f) * (H - edgeY) * 0.85f + 8f * u
+        cv.drawOval(sx2, sy2, sx2 + (26f + (si % 3) * 14f) * u, sy2 + 7f * u, p)
+        sx2 += W * 0.16f; si++
+    }
     p.color = withA(0xFFFFFF, 0.35f)
     cv.drawRect(0f, asphY, W, asphY + 5f * u, p)
     cv.drawRect(0f, edgeY - 8f * u, W, edgeY - 3f * u, p)
     // cumuli di neve sul lungomare
     val spM = W * 0.37f
     var mx = fmod(-scroll, spM) - spM
-    var mi = 0
+    var mi = Math.floor((scroll / spM).toDouble()).toInt() - 1
     while (mx < W + spM) {
-        val r = (14f + (mi % 3) * 6f) * u
+        val r = (if (((mi % 2) + 2) % 2 == 0) 22f else 12f) * u
         p.color = op(lerpC(0xFFFFFF, 0xB9C6DE, night))
         cv.drawOval(mx, roadY - r * 0.55f, mx + r * 2.4f, roadY + 2f * u, p)
         mx += spM; mi++
@@ -53,8 +88,8 @@ internal fun SceneRenderer.drawSalernoNatale(cv: Canvas) {
             else -> reindeer(cv, x, gy, u)
         }
         // ghirlanda + calza appese tra un elemento e l'altro, in alto
-        wreath(cv, x + sp * 0.5f, roadY - H * 0.16f, u)
-        stocking(cv, x + sp * 0.72f, roadY - H * 0.13f, u)
+        wreath(cv, x + sp * 0.42f, roadY - H * 0.085f, u)
+        stocking(cv, x + sp * 0.68f, roadY - H * 0.075f, u)
         x += sp; idx++
     }
 
@@ -74,7 +109,6 @@ internal fun SceneRenderer.drawSalernoNatale(cv: Canvas) {
     }
 
     // --- stella cometa fissa nel cielo + slitta che attraversa ---
-    comet(cv, W * 0.78f, H * 0.10f, u)
     val cycle = 26f
     val ph = fmod(lastT, cycle) / cycle
     if (ph < 0.22f) {
@@ -276,30 +310,89 @@ private fun SceneRenderer.comet(cv: Canvas, x: Float, y: Float, u: Float) {
 }
 
 private fun SceneRenderer.sleigh(cv: Canvas, x: Float, y: Float, u: Float) {
-    p.style = Paint.Style.FILL; p.color = op(lerpC(0x7A1F24, 0x2A0E18, night))
-    // renne
+    val body = op(lerpC(0x6B4A2B, 0x241118, night))
+    val dark = op(lerpC(0x4A3220, 0x180B10, night))
+    // redini dalla slitta alle renne
+    p.style = Paint.Style.STROKE; p.strokeWidth = 1.6f * u; p.color = withA(0xC1272D, 0.9f)
+    cv.drawLine(x + 28f * u, y - 16f * u, x + 118f * u, y - 14f * u, p)
+    cv.drawLine(x + 28f * u, y - 10f * u, x + 84f * u, y - 10f * u, p)
+    // renne dettagliate: corpo, collo, testa, muso, corna ramificate, zampe in corsa, coda, collare con campanellino
     for (r in 0..1) {
-        val rx = x + (52f + r * 34f) * u
-        val ry = y - 6f * u + sin(lastT * 6f + r) * 2f * u
-        cv.drawOval(rx - 14f * u, ry - 8f * u, rx + 14f * u, ry + 4f * u, p)
-        cv.drawOval(rx + 10f * u, ry - 16f * u, rx + 22f * u, ry - 6f * u, p)
-        p.style = Paint.Style.STROKE; p.strokeWidth = 2f * u
-        cv.drawLine(rx - 8f * u, ry + 2f * u, rx - 16f * u, ry + 12f * u, p)
-        cv.drawLine(rx + 8f * u, ry + 2f * u, rx + 16f * u, ry + 12f * u, p)
-        cv.drawLine(rx + 14f * u, ry - 14f * u, rx + 10f * u, ry - 24f * u, p)
-        p.style = Paint.Style.FILL
+        val rx = x + (62f + r * 40f) * u
+        val bob = sin(lastT * 7f + r * 1.9f) * 2.5f * u
+        val ry = y - 8f * u + bob
+        val legSwing = sin(lastT * 10f + r * 2.2f)
+        p.style = Paint.Style.STROKE; p.strokeCap = Paint.Cap.ROUND; p.strokeWidth = 3.2f * u; p.color = dark
+        // zampe posteriori e anteriori, piegate in corsa
+        cv.drawLine(rx - 12f * u, ry + 2f * u, rx - 20f * u - legSwing * 5f * u, ry + 12f * u, p)
+        cv.drawLine(rx - 20f * u - legSwing * 5f * u, ry + 12f * u, rx - 14f * u - legSwing * 7f * u, ry + 20f * u, p)
+        cv.drawLine(rx + 12f * u, ry + 2f * u, rx + 20f * u + legSwing * 5f * u, ry + 11f * u, p)
+        cv.drawLine(rx + 20f * u + legSwing * 5f * u, ry + 11f * u, rx + 27f * u + legSwing * 6f * u, ry + 17f * u, p)
+        p.style = Paint.Style.FILL; p.color = body
+        cv.drawOval(rx - 19f * u, ry - 11f * u, rx + 19f * u, ry + 6f * u, p) // corpo
+        cv.drawOval(rx - 23f * u, ry - 14f * u, rx - 14f * u, ry - 5f * u, p) // coda
+        cv.save(); cv.translate(rx + 16f * u, ry - 8f * u); cv.rotate(-32f)
+        cv.drawRect(-5f * u, -20f * u, 6f * u, 6f * u, p) // collo
+        cv.restore()
+        cv.drawOval(rx + 18f * u, ry - 30f * u, rx + 36f * u, ry - 18f * u, p) // testa
+        cv.drawOval(rx + 30f * u, ry - 27f * u, rx + 40f * u, ry - 20f * u, p) // muso
+        p.color = op(0xE33B3B); cv.drawCircle(rx + 39f * u, ry - 23.5f * u, 3.2f * u, p) // naso rosso
+        p.color = op(0x111111); cv.drawCircle(rx + 29f * u, ry - 26f * u, 1.7f * u, p) // occhio
+        // corna ramificate
+        p.style = Paint.Style.STROKE; p.strokeWidth = 2.2f * u; p.color = dark
+        cv.drawLine(rx + 24f * u, ry - 29f * u, rx + 16f * u, ry - 46f * u, p)
+        cv.drawLine(rx + 20f * u, ry - 38f * u, rx + 10f * u, ry - 42f * u, p)
+        cv.drawLine(rx + 18f * u, ry - 43f * u, rx + 12f * u, ry - 52f * u, p)
+        cv.drawLine(rx + 29f * u, ry - 29f * u, rx + 26f * u, ry - 48f * u, p)
+        cv.drawLine(rx + 27f * u, ry - 40f * u, rx + 20f * u, ry - 48f * u, p)
+        cv.drawLine(rx + 26f * u, ry - 46f * u, rx + 30f * u, ry - 55f * u, p)
+        // collare rosso con campanellino dorato
+        p.style = Paint.Style.FILL; p.color = op(0xC1272D)
+        cv.save(); cv.translate(rx + 15f * u, ry - 13f * u); cv.rotate(-32f)
+        cv.drawRect(-6f * u, -3f * u, 7f * u, 3f * u, p); cv.restore()
+        p.color = op(0xF2C14E); cv.drawCircle(rx + 17f * u, ry - 6f * u, 3f * u, p)
     }
-    // slitta + Babbo Natale
+    // slitta: scafo curvo rosso, bordo dorato, pattini, sacco dei regali
+    p.style = Paint.Style.FILL; p.color = op(0xA61E24)
     path.reset()
-    path.moveTo(x - 26f * u, y); path.quadTo(x, y + 14f * u, x + 30f * u, y - 2f * u)
-    path.lineTo(x + 26f * u, y - 14f * u); path.lineTo(x - 20f * u, y - 12f * u); path.close()
+    path.moveTo(x - 34f * u, y - 4f * u)
+    path.quadTo(x - 30f * u, y + 12f * u, x - 6f * u, y + 13f * u)
+    path.lineTo(x + 24f * u, y + 10f * u)
+    path.quadTo(x + 38f * u, y + 6f * u, x + 36f * u, y - 8f * u)
+    path.quadTo(x + 30f * u, y - 16f * u, x + 22f * u, y - 12f * u)
+    path.lineTo(x - 24f * u, y - 12f * u)
+    path.quadTo(x - 34f * u, y - 12f * u, x - 34f * u, y - 4f * u)
+    path.close(); cv.drawPath(path, p)
+    p.style = Paint.Style.STROKE; p.strokeWidth = 2.6f * u; p.color = op(0xF2C14E)
+    cv.drawLine(x - 30f * u, y - 11f * u, x + 26f * u, y - 11f * u, p)
+    // pattini con ricciolo davanti e montanti
+    p.strokeWidth = 2.8f * u; p.color = op(0x8A8F9E)
+    cv.drawLine(x - 40f * u, y + 20f * u, x + 34f * u, y + 20f * u, p)
+    path.reset(); path.moveTo(x + 34f * u, y + 20f * u); path.quadTo(x + 46f * u, y + 18f * u, x + 44f * u, y + 8f * u)
     cv.drawPath(path, p)
-    p.style = Paint.Style.STROKE; p.strokeWidth = 2.4f * u
-    cv.drawLine(x - 30f * u, y + 10f * u, x + 34f * u, y + 10f * u, p)
-    cv.drawLine(x + 34f * u, y + 10f * u, x + 40f * u, y + 2f * u, p)
-    p.style = Paint.Style.FILL; p.color = op(0xC1272D)
-    cv.drawCircle(x - 2f * u, y - 20f * u, 9f * u, p)
-    p.color = op(0xF2C9A0); cv.drawCircle(x - 2f * u, y - 30f * u, 6f * u, p)
-    p.color = op(0xFFFFFF); cv.drawCircle(x - 2f * u, y - 25f * u, 5f * u, p)
-    santaHat(cv, x - 2f * u, y - 35f * u, u * 0.55f, 1f)
+    cv.drawLine(x - 22f * u, y + 12f * u, x - 24f * u, y + 20f * u, p)
+    cv.drawLine(x + 16f * u, y + 11f * u, x + 18f * u, y + 20f * u, p)
+    // sacco dei regali dietro
+    p.style = Paint.Style.FILL; p.color = op(0x1E7A46)
+    cv.drawOval(x - 38f * u, y - 34f * u, x - 12f * u, y - 8f * u, p)
+    p.color = op(0xF2C14E); cv.drawRect(x - 30f * u, y - 36f * u, x - 20f * u, y - 30f * u, p)
+    gift(cv, x - 25f * u, y - 30f * u, u * 0.42f)
+    // Babbo Natale: corpo, braccio con redini, viso, barba, cappello
+    p.color = op(0xC1272D); cv.drawOval(x - 12f * u, y - 34f * u, x + 12f * u, y - 8f * u, p)
+    p.color = op(0xFFFFFF); cv.drawRect(x - 2f * u, y - 34f * u, x + 2f * u, y - 12f * u, p)
+    p.color = op(0x222222); cv.drawRect(x - 11f * u, y - 18f * u, x + 11f * u, y - 13f * u, p)
+    p.color = op(0xF2C14E); cv.drawRect(x - 3.5f * u, y - 18f * u, x + 3.5f * u, y - 13f * u, p)
+    p.style = Paint.Style.STROKE; p.strokeWidth = 5f * u; p.strokeCap = Paint.Cap.ROUND; p.color = op(0xC1272D)
+    cv.drawLine(x + 8f * u, y - 28f * u, x + 26f * u, y - 18f * u, p) // braccio verso le redini
+    p.style = Paint.Style.FILL; p.color = op(0xF2C9A0)
+    cv.drawCircle(x + 27f * u, y - 17f * u, 3.4f * u, p) // mano
+    cv.drawCircle(x, y - 42f * u, 8f * u, p) // viso
+    p.color = op(0xFFFFFF)
+    cv.drawOval(x - 8f * u, y - 42f * u, x + 8f * u, y - 26f * u, p) // barba
+    cv.drawOval(x - 6f * u, y - 40f * u, x + 6f * u, y - 34f * u, p) // baffi
+    p.color = op(0xE8A0A0); cv.drawCircle(x, y - 40f * u, 2.2f * u, p) // naso
+    p.color = op(0x222222)
+    cv.drawCircle(x - 3f * u, y - 44f * u, 1.2f * u, p)
+    cv.drawCircle(x + 3f * u, y - 44f * u, 1.2f * u, p)
+    santaHat(cv, x, y - 48f * u, u * 0.85f, -1f)
 }
