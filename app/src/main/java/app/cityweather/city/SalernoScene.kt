@@ -143,6 +143,60 @@ internal fun SceneRenderer.drawSalerno(cv: Canvas, cfg: Config) {
     drawPalms(cv)
 }
 
+// buffer riusati: nessuna allocazione nel disegno
+private val snowX = FloatArray(48)
+private val snowY = FloatArray(48)
+private val snowD = FloatArray(48)
+private val XMAS_COLS = intArrayOf(0xFF4A3D, 0xFFD24A, 0x4CE07A, 0x55B8FF)
+
+// aloni sfumati creati una volta sola (raggio 1, poi scalati)
+private val XMAS_GLOW: Array<Shader> by lazy {
+    Array<Shader>(4) { RadialGradient(0f, 0f, 1f, withA(XMAS_COLS[it], 0.60f), withA(XMAS_COLS[it], 0f), Shader.TileMode.CLAMP) }
+}
+
+/** Lampadina natalizia: alone sfumato e nucleo piccolo, lampeggio lento. */
+private fun SceneRenderer.bulb(cv: Canvas, x: Float, y: Float, i: Int) {
+    val r = 11f * dens
+    if (x < -r || x > W + r) return
+    val c = i and 3
+    val a = (0.35f + 0.65f * night) * (0.75f + 0.25f * sin(lastT * 2.2f + i * 1.7f))
+    p.style = Paint.Style.FILL
+    p.xfermode = Gfx.ADD
+    p.color = withA(0xFFFFFF, a)
+    p.shader = XMAS_GLOW[c]
+    cv.save()
+    cv.translate(x, y)
+    cv.scale(r, r)
+    cv.drawCircle(0f, 0f, 1f, p)
+    cv.restore()
+    p.shader = null
+    p.xfermode = null
+    p.color = withA(XMAS_COLS[c], 0.95f)
+    cv.drawRect(x - 2f * dens, y - 2f * dens, x + 2f * dens, y + 2f * dens, p)
+}
+
+/** Abete innevato con lucine e punta dorata. */
+private fun SceneRenderer.pine(cv: Canvas, x: Float, y: Float, h: Float, i: Int) {
+    p.style = Paint.Style.FILL
+    for (k in 0..2) {
+        val top = y - h + k * h * 0.25f
+        val half = h * (0.18f + 0.08f * k)
+        val low = top + h * 0.45f
+        path.reset()
+        path.moveTo(x, top); path.lineTo(x + half, low); path.lineTo(x - half, low); path.close()
+        p.color = op(layerCol(0x2F6B47, 0x10261F, 0.16f))
+        cv.drawPath(path, p)
+        path.reset()
+        path.moveTo(x, top); path.lineTo(x + half * 0.45f, top + h * 0.20f)
+        path.lineTo(x, top + h * 0.16f); path.lineTo(x - half * 0.45f, top + h * 0.20f); path.close()
+        p.color = op(layerCol(0xF4F7FF, 0x8593BC, 0.10f))
+        cv.drawPath(path, p)
+    }
+    bulb(cv, x - h * 0.12f, y - h * 0.30f, i)
+    bulb(cv, x + h * 0.14f, y - h * 0.18f, i + 1)
+    bulb(cv, x, y - h, 1)
+}
+
 private fun SceneRenderer.drawMountains(cv: Canvas, yHor: Float) {
     val lm = W * 6f
     val tw = 2f * PIF
@@ -160,6 +214,7 @@ private fun SceneRenderer.drawMountains(cv: Canvas, yHor: Float) {
         path.moveTo(0f, yHor + 2f)
         val step = W / 40f
         var sx = 0f
+        var np = 0
         while (sx <= W + step) {
             val x = sx + scroll * f
             val a = tw * x / lm
@@ -168,12 +223,27 @@ private fun SceneRenderer.drawMountains(cv: Canvas, yHor: Float) {
             if (dx < 0f) dx = -dx
             val pk = (1f - dx / (W * 0.20f)).coerceAtLeast(0f)
             v = v * 0.75f + 0.55f * pk * pk
-            path.lineTo(sx, yHor - bs - amp * v)
+            val y = yHor - bs - amp * v
+            path.lineTo(sx, y)
+            val deep = (v - 0.46f).coerceAtLeast(0f)
+            snowX[np] = sx
+            snowY[np] = y
+            snowD[np] = amp * deep * (0.62f + 0.22f * sin(x / W * 38f))
+            np++
             sx += step
         }
         path.lineTo(W + step, yHor + 2f)
         path.close()
         cv.drawPath(path, p)
+        if (theme.isChristmas) {
+            path.reset()
+            path.moveTo(snowX[0], snowY[0])
+            for (i in 1 until np) path.lineTo(snowX[i], snowY[i])
+            for (i in np - 1 downTo 0) path.lineTo(snowX[i], snowY[i] + snowD[i])
+            path.close()
+            p.color = op(layerCol(0xF4F7FF, 0x6F7FA8, if (layer == 0) 0.45f else 0.28f))
+            cv.drawPath(path, p)
+        }
     }
 }
 
@@ -434,6 +504,20 @@ private fun SceneRenderer.drawHill(cv: Canvas, yHor: Float) {
     path.close()
     cv.drawPath(path, p)
     p.shader = null
+    val xmas = theme.isChristmas
+    if (xmas) {
+        path.reset()
+        path.moveTo(sa + wd * 0.16f, hillY(yHor, 0.16f))
+        for (i in 1..34) { val t = 0.16f + 0.02f * i; path.lineTo(sa + wd * t, hillY(yHor, t)) }
+        for (i in 34 downTo 0) {
+            val t = 0.16f + 0.02f * i
+            val d = H * 0.06f * sin(i / 34f * PIF).coerceAtLeast(0f) * (if (i % 3 == 0) 1f else 0.6f)
+            path.lineTo(sa + wd * t, hillY(yHor, t) + d)
+        }
+        path.close()
+        p.color = op(layerCol(0xF4F7FF, 0x6F7FA8, 0.22f))
+        cv.drawPath(path, p)
+    }
     // boschi
     p.color = op(layerCol(0x426E3C, 0x0E1A26, 0.22f))
     for (j in 0 until 44) {
@@ -444,7 +528,10 @@ private fun SceneRenderer.drawHill(cv: Canvas, yHor: Float) {
         if (t > 0.38f && t < 0.62f && (h shr 10) % 100 < 70) continue   // lascia libera la cima del castello
         val yt = hillY(yHor, t)
         val y = yt + (baseY - yt) * (0.05f + 0.55f * (((h shr 10) % 100) / 100f))
-        cv.drawCircle(x, y, W * (0.008f + 0.007f * (((h shr 17) % 100) / 100f)), p)
+        if (xmas && j % 3 == 0) {
+            pine(cv, x, y, H * 0.022f, j)
+            p.color = op(layerCol(0x426E3C, 0x0E1A26, 0.22f))
+        } else cv.drawCircle(x, y, W * (0.008f + 0.007f * (((h shr 17) % 100) / 100f)), p)
     }
     // case sparse sui pendii (di notte con le finestre accese)
     for (j in 0 until 22) {
@@ -457,6 +544,10 @@ private fun SceneRenderer.drawHill(cv: Canvas, yHor: Float) {
         val hw = W * (0.012f + 0.007f * (((h shr 14) % 100) / 100f))
         p.color = op(lerpC(layerCol(SB_COLS[h % SB_COLS.size], 0x1A1E34, 0.30f), 0xFFD27A, night * 0.85f))
         cv.drawRect(x, y - hw * 0.7f, x + hw, y, p)
+        if (xmas) {
+            p.color = op(layerCol(0xF4F7FF, 0x8593BC, 0.20f))
+            cv.drawRect(x - hw * 0.1f, y - hw * 0.95f, x + hw * 1.1f, y - hw * 0.7f, p)
+        }
     }
     // Castello di Arechi, al centro della cima
     val cx = sa + wd * 0.5f
@@ -509,6 +600,19 @@ private fun SceneRenderer.drawHill(cv: Canvas, yHor: Float) {
     }
     cv.drawRect(rtx + tws * 0.42f, yb - H * 0.030f, rtx + tws * 0.58f, yb - H * 0.016f, p)
     cv.drawRect(cx + cw * 0.5f - tws * 0.35f, yb - H * 0.026f, cx + cw * 0.5f - tws * 0.18f, yb - H * 0.014f, p)
+    if (xmas) {
+        p.color = op(layerCol(0xF4F7FF, 0x9AA8D0, 0.08f))
+        cv.drawRect(rtx - dens, yb - H * 0.047f, rtx + tws + dens, yb - H * 0.042f, p)
+        cv.drawRect(cx - W * 0.032f, yb - H * 0.056f, cx + W * 0.010f, yb - H * 0.053f, p)
+        cv.drawRect(cx + cw * 0.5f - tws * 0.8f, yb - H * 0.037f, cx + cw * 0.5f + tws * 0.4f, yb - H * 0.034f, p)
+        // festoni di lucine sulle mura
+        for (i in 0..16) {
+            val t = i / 16f
+            bulb(cv, cx - cw * 0.5f + cw * t, yb - H * 0.017f + H * 0.006f * abs(sin(t * PIF * 4f)), i)
+        }
+        // albero illuminato sul mastio
+        pine(cv, cx - W * 0.011f, yb - H * 0.054f, H * 0.030f, 2)
+    }
 }
 
 /** Ruota panoramica sul lungomare, dietro al Crescent. */
@@ -519,6 +623,21 @@ private fun SceneRenderer.drawSalFerris(cv: Canvas) {
     val sx = fmod(0.273f * loop - scroll * f + W * 1.3f, loop) - W * 1.3f
     if (sx < -r * 1.4f || sx > W + r * 1.4f) return
     drawFerris(cv, sx, r)
+    if (theme.isChristmas) {
+        val cy = baseY - r * 1.54f
+        p.shader = null
+        p.xfermode = null
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 4f * dens
+        p.color = op(layerCol(0xF4F7FF, 0x8593BC, 0.10f))
+        rf.set(sx - r, cy - r - 3f * dens, sx + r, cy + r - 3f * dens)
+        cv.drawArc(rf, 225f, 90f, false, p)
+        for (i in 0 until 32) {
+            val a = i / 32f * 2f * PIF + lastT * 0.035f
+            bulb(cv, sx + r * cos(a), cy + r * sin(a), i)
+        }
+        bulb(cv, sx, cy, 1)
+    }
 }
 
 private fun SceneRenderer.coastH(t: Float): Float {
@@ -559,6 +678,25 @@ private fun SceneRenderer.drawCoast(cv: Canvas) {
         if (x0 < -W * 0.2f || x0 > W) continue
         cv.drawRect(x0, sea0 - H * coastH(t0) * 0.95f, x0 + 2f * dens, sea0 - H * 0.01f, p)
     }
+    val xmas = theme.isChristmas
+    val snow = op(layerCol(0xF4F7FF, 0x8593BC, 0.16f))
+    if (xmas) {
+        path.reset()
+        path.moveTo(sa, sea0 - H * coastH(0f))
+        for (i in 1..n) { val t = i / n.toFloat(); path.lineTo(sa + wd * t, sea0 - H * coastH(t)) }
+        for (i in n downTo 0) {
+            val t = i / n.toFloat()
+            path.lineTo(sa + wd * t, sea0 - H * coastH(t) * (if (i % 2 == 0) 0.84f else 0.91f))
+        }
+        path.close()
+        p.color = snow
+        cv.drawPath(path, p)
+        for (j in 0 until 7) {
+            val t = 0.10f + 0.10f * j
+            val x = sa + wd * t
+            if (x > -W * 0.1f && x < W * 1.1f) pine(cv, x, sea0 - H * coastH(t) + H * 0.004f, H * 0.030f, j)
+        }
+    }
     // case a terrazze
     val hc = intArrayOf(0xF3EFE6, 0xE8C6BC, 0xEBD9B0, 0xF3EFE6, 0xD9A08C)
     for (j in 0 until 30) {
@@ -577,10 +715,15 @@ private fun SceneRenderer.drawCoast(cv: Canvas) {
         cv.drawRect(x + hw * 0.82f, yb - hh, x + hw, yb, p)
         p.color = op(layerCol(0xD9733C, 0x2E1C28, 0.16f))
         cv.drawRect(x - hw * 0.05f, yb - hh - hw * 0.14f, x + hw * 1.05f, yb - hh, p)
+        if (xmas) {
+            p.color = snow
+            cv.drawRect(x - hw * 0.08f, yb - hh - hw * 0.22f, x + hw * 1.08f, yb - hh - hw * 0.08f, p)
+        }
         val wd2 = hw * 0.16f
         p.color = if (night > 0.3f) withA(WARM[mood], 0.8f * night) else op(layerCol(0x2F7A5C, 0x0E2018, 0.16f))
         cv.drawRect(x + hw * 0.18f, yb - hh * 0.72f, x + hw * 0.18f + wd2, yb - hh * 0.40f, p)
         cv.drawRect(x + hw * 0.55f, yb - hh * 0.72f, x + hw * 0.55f + wd2, yb - hh * 0.40f, p)
+        if (xmas && j % 2 == 0) for (q in 0..3) bulb(cv, x + hw * q / 3f, yb - hh + (q % 2) * 2f * dens, j + q)
     }
     // chiesa con campanile e cupola maiolicata (come ad Atrani), sulla parte alta e piatta della scogliera
     val tcx = sa + wd * 0.30f
@@ -620,6 +763,10 @@ private fun SceneRenderer.drawCoast(cv: Canvas) {
         p.color = op(layerCol(0xE8D060, 0x5A5030, 0.16f))
         cv.drawRect(cxd - 1f * dens, yb - H * 0.078f, cxd + 1f * dens, yb - H * 0.068f, p)
         cv.drawRect(cxd - 3f * dens, yb - H * 0.075f, cxd + 3f * dens, yb - H * 0.0735f, p)
+        if (xmas) {
+            for (q in 0..6) bulb(cv, rf.left + (rf.right - rf.left) * q / 6f, yb - H * 0.042f, q)
+            bulb(cv, tcx + tw * 0.5f, yb - H * 0.086f, 1)
+        }
     }
     // viadotto ad archi sul mare
     val vx0 = sa + wd * 0.40f
@@ -648,6 +795,11 @@ private fun SceneRenderer.drawCoast(cv: Canvas) {
             p.strokeWidth = 2f * dens
             cv.drawArc(rf, 180f, 180f, false, p)
             p.style = Paint.Style.FILL
+        }
+        if (xmas) {
+            p.color = snow
+            cv.drawRect(vx0, deck - H * 0.003f, vx1, deck + H * 0.001f, p)
+            for (i in 0..30) bulb(cv, vx0 + (vx1 - vx0) * i / 30f, deck + H * 0.005f + H * 0.005f * abs(sin(i * PIF / 6f)), i)
         }
     }
 }
@@ -694,6 +846,16 @@ private fun SceneRenderer.drawSB(cv: Canvas, b: SB, idx: Int, sx: Float, bw: Flo
                 path.close()
                 p.color = op(layerCol(0xB8654A, 0x2A1E2A, haze))
                 cv.drawPath(path, p)
+                if (theme.isChristmas) {
+                    path.reset()
+                    path.moveTo(sx + bw * 0.22f, yt - bw * 0.116f)
+                    path.lineTo(sx + bw * 0.5f, yt - bw * 0.22f)
+                    path.lineTo(sx + bw * 0.78f, yt - bw * 0.116f)
+                    path.lineTo(sx + bw * 0.5f, yt - bw * 0.14f)
+                    path.close()
+                    p.color = op(layerCol(0xF4F7FF, 0x8593BC, haze))
+                    cv.drawPath(path, p)
+                }
             } else if (b.kind == 2) {
                 p.color = op(shade(col, 0.78f))
                 cv.drawRect(sx - bw * 0.02f, yt - H * 0.004f, sx + bw * 1.02f, yt + H * 0.003f, p)
@@ -701,6 +863,11 @@ private fun SceneRenderer.drawSB(cv: Canvas, b: SB, idx: Int, sx: Float, bw: Flo
             } else {
                 p.color = op(shade(col, 0.80f))
                 cv.drawRect(sx - bw * 0.01f, yt, sx + bw * 1.01f, yt + H * 0.003f, p)
+            }
+            if (theme.isChristmas) {
+                p.color = op(layerCol(0xF4F7FF, 0x8593BC, haze))
+                if (b.kind != 1) cv.drawRoundRect(sx - bw * 0.02f, yt - H * 0.006f, sx + bw * 1.02f, yt + H * 0.002f, H * 0.004f, H * 0.004f, p)
+                if (!mid) for (q in 0..5) bulb(cv, sx + bw * q / 5f, yt + H * 0.005f + (q % 2) * H * 0.003f, idx + q)
             }
             val cols = max(2, (bw / (W * 0.024f)).toInt())
             salWindows(cv, idx, sx, bw, yt + H * 0.008f, base - H * 0.03f, col, cols, H * (if (mid) 0.0095f else 0.0125f), mid)
@@ -771,6 +938,17 @@ private fun SceneRenderer.salCampanile(cv: Canvas, sx: Float, bw: Float, yt: Flo
     cv.drawRect(sx + bw * 0.42f, yt - bh * 0.04f, sx + bw * 0.58f, yt + bh * 0.04f, p)
     p.color = op(dk)
     cv.drawRect(sx + bw * 0.49f, yt - bh * 0.09f, sx + bw * 0.51f, yt - bh * 0.04f, p)
+    if (theme.isChristmas) {
+        p.color = op(layerCol(0xF4F7FF, 0x8593BC, 0.10f))
+        rf.set(sx + bw * 0.06f, yt + bh * 0.01f, sx + bw * 0.94f, yt + bh * 0.17f)
+        cv.drawArc(rf, 205f, 130f, false, p)
+        for (t in 0 until 3) {
+            val y0 = yt + bh * ty[t]
+            cv.drawRect(sx - bw * 0.05f, y0 - bh * 0.012f, sx + bw * 1.05f, y0 + bh * 0.002f, p)
+        }
+        for (i in 0..4) bulb(cv, sx + bw * i / 4f, shaftTop, i)
+        bulb(cv, sx + bw * 0.5f, yt - bh * 0.10f, 1)
+    }
 }
 
 /** Teatro Verdi: facciata neoclassica con timpano e colonne. */
@@ -794,6 +972,19 @@ private fun SceneRenderer.salTeatro(cv: Canvas, sx: Float, bw: Float, yt: Float,
     }
     p.color = op(shade(col, 0.90f))
     cv.drawRect(sx - bw * 0.02f, base - bh * 0.10f, sx + bw * 1.02f, base, p)
+    if (theme.isChristmas) {
+        p.color = op(layerCol(0xF4F7FF, 0x8593BC, 0.10f))
+        path.reset()
+        path.moveTo(sx + bw * 0.06f, yt + bh * 0.30f)
+        path.lineTo(sx + bw * 0.5f, yt)
+        path.lineTo(sx + bw * 0.94f, yt + bh * 0.30f)
+        path.lineTo(sx + bw * 0.5f, yt + bh * 0.07f)
+        path.close()
+        cv.drawPath(path, p)
+        cv.drawRect(sx, yt + bh * 0.28f, sx + bw, yt + bh * 0.32f, p)
+        for (i in 0..8) bulb(cv, sx + bw * i / 8f, yt + bh * 0.34f, i)
+        bulb(cv, sx + bw * 0.5f, yt - bh * 0.03f, 1)
+    }
 }
 
 /** Chiesa con cupola maiolicata. */
@@ -812,6 +1003,14 @@ private fun SceneRenderer.salChiesa(cv: Canvas, sx: Float, bw: Float, yt: Float,
     p.color = op(shade(col, 0.45f))
     rf.set(sx + bw * 0.42f, base - bh * 0.22f, sx + bw * 0.58f, base)
     cv.drawRoundRect(rf, bw * 0.08f, bw * 0.08f, p)
+    if (theme.isChristmas) {
+        p.color = op(layerCol(0xF4F7FF, 0x8593BC, 0.10f))
+        rf.set(sx + bw * 0.24f, yt + bh * 0.10f, sx + bw * 0.76f, yt + bh * 0.46f)
+        cv.drawArc(rf, 205f, 130f, false, p)
+        cv.drawRect(sx + bw * 0.10f, yt + bh * 0.53f, sx + bw * 0.90f, yt + bh * 0.57f, p)
+        for (i in 0..6) bulb(cv, sx + bw * (0.14f + 0.12f * i), yt + bh * 0.59f, i)
+        bulb(cv, sx + bw * 0.5f, yt - bh * 0.05f, 1)
+    }
 }
 
 /** Muretto in mattoni con cappello di granito, pilastri e ringhiera verde (lungomare). */
@@ -967,6 +1166,20 @@ private fun SceneRenderer.salCrescent(cv: Canvas, idx: Int, sx: Float, bw: Float
     p.color = op(shade(col, 0.90f))
     cv.drawRect(sx + bw * 0.94f, yt + bh * 0.08f, sx + bw, gy, p)
     salWindows(cv, idx, sx, bw, yt + bh * 0.11f, gy - bh * 0.01f, col, 40, bh * 0.14f, false, true)
+    if (theme.isChristmas) {
+        p.color = op(layerCol(0xF4F7FF, 0x8593BC, 0.10f))
+        path.reset()
+        path.moveTo(sx, yt + bh * 0.06f)
+        path.quadTo(sx + bw * 0.5f, yt - bh * 0.04f, sx + bw, yt + bh * 0.06f)
+        path.lineTo(sx + bw, yt + bh * 0.10f)
+        path.quadTo(sx + bw * 0.5f, yt + bh * 0.02f, sx, yt + bh * 0.10f)
+        path.close()
+        cv.drawPath(path, p)
+        for (i in 0..36) {
+            val t = i / 36f
+            bulb(cv, sx + bw * t, yt + bh * (0.11f - 0.16f * t * (1f - t)), i)
+        }
+    }
 }
 
 /** Torre in cemento chiaro accanto al Crescent. */
@@ -979,6 +1192,13 @@ private fun SceneRenderer.salTorre(cv: Canvas, idx: Int, sx: Float, bw: Float, y
     p.color = op(shade(col, 0.70f))
     cv.drawRect(sx - bw * 0.08f, yt - bh * 0.03f, sx + bw * 1.08f, yt, p)
     salWindows(cv, idx, sx + bw * 0.1f, bw * 0.7f, yt + bh * 0.06f, base - bh * 0.05f, col, 3, bh * 0.07f, false, true)
+    if (theme.isChristmas) {
+        p.color = op(layerCol(0xF4F7FF, 0x8593BC, 0.10f))
+        cv.drawRoundRect(sx - bw * 0.10f, yt - bh * 0.055f, sx + bw * 1.10f, yt - bh * 0.025f, bw * 0.08f, bw * 0.08f, p)
+        for (i in 0..10) bulb(cv, sx + bw * 0.04f, yt + bh * 0.09f * i, i)
+        for (i in 0..10) bulb(cv, sx + bw * 0.96f, yt + bh * 0.09f * i, i + 2)
+        bulb(cv, sx + bw * 0.5f, yt - bh * 0.08f, 1)
+    }
 }
 
 private val PALM_COLS = intArrayOf(0x975F2D, 0x2DA14D, 0x975F2D, 0xBF8F50, 0x743D1D, 0x482310, 0x2DA14D, 0x217F42, 0x58BA55, 0x166036)

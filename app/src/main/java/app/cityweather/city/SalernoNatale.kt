@@ -19,31 +19,6 @@ import kotlin.math.sin
  */
 internal fun SceneRenderer.drawSalernoNatale(cv: Canvas) {
     val u = W / 412f
-    // --- neve sullo sfondo: cime delle montagne e tetti delle case ---
-    p.style = Paint.Style.FILL
-    val hillY = roadY - H * 0.34f
-    p.color = withA(0xFFFFFF, 0.55f + 0.25f * (1f - night))
-    var hx2 = fmod(-scroll * 0.13f, W * 0.9f) - W * 0.9f
-    while (hx2 < W + W * 0.9f) {
-        path.reset()
-        path.moveTo(hx2, hillY + H * 0.10f)
-        path.quadTo(hx2 + W * 0.22f, hillY - H * 0.06f, hx2 + W * 0.45f, hillY + H * 0.04f)
-        path.quadTo(hx2 + W * 0.68f, hillY - H * 0.03f, hx2 + W * 0.9f, hillY + H * 0.10f)
-        path.lineTo(hx2 + W * 0.9f, hillY + H * 0.13f)
-        path.quadTo(hx2 + W * 0.45f, hillY + H * 0.07f, hx2, hillY + H * 0.13f)
-        path.close(); cv.drawPath(path, p)
-        hx2 += W * 0.9f
-    }
-    // tetti innevati: strisce bianche a varie altezze, in coordinate mondo
-    val spR = W * 0.21f
-    var rx = fmod(-scroll * 0.55f, spR) - spR
-    var ri = Math.floor((scroll * 0.55f / spR).toDouble()).toInt() - 1
-    while (rx < W + spR) {
-        val rh2 = roadY - H * (0.13f + ((ri * 37 % 5 + 5) % 5) * 0.035f)
-        p.color = withA(0xFFFFFF, 0.75f)
-        cv.drawRoundRect(rx, rh2, rx + spR * 0.92f, rh2 + 5f * u, 3f * u, 3f * u, p)
-        rx += spR; ri++
-    }
     // --- neve a terra: lungomare, bordi strada, tracce gomme ---
     p.style = Paint.Style.FILL
     p.color = op(lerpC(0xF4F7FC, 0xAEBBD6, night))
@@ -51,14 +26,6 @@ internal fun SceneRenderer.drawSalernoNatale(cv: Canvas) {
     // neve sporca in basso: grigino azzurrato, così la UI bianca della lock screen si intravede
     p.color = op(lerpC(0xC9D2DE, 0x5E6B82, night))
     cv.drawRect(0f, edgeY - 3f * u, W, H, p)
-    p.color = withA(0x8FA0B5, 0.35f)
-    var sx2 = fmod(-scroll * 0.8f, W * 0.16f) - W * 0.16f
-    var si = 0
-    while (sx2 < W + W * 0.16f) {
-        val sy2 = edgeY + ((si * 53 % 90) / 90f) * (H - edgeY) * 0.85f + 8f * u
-        cv.drawOval(sx2, sy2, sx2 + (26f + (si % 3) * 14f) * u, sy2 + 7f * u, p)
-        sx2 += W * 0.16f; si++
-    }
     p.color = withA(0xFFFFFF, 0.35f)
     cv.drawRect(0f, asphY, W, asphY + 5f * u, p)
     cv.drawRect(0f, edgeY - 8f * u, W, edgeY - 3f * u, p)
